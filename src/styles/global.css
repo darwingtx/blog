@@ -281,7 +281,6 @@ button:disabled {
   color: var(--color-ink);
   font-size: var(--text-xs);
   line-height: 1.4;
-  text-decoration: none;
 }
 
 .tag-chip[data-tag='ia'] {
@@ -307,15 +306,6 @@ button:disabled {
 .tag-chip[data-tag='seguridad'] {
   --tag-bg: var(--tag-seguridad-bg);
   --tag-border: var(--tag-seguridad-border);
-}
-
-.tag-chip:hover,
-.tag-chip:focus-visible,
-.tag-chip:active {
-  border-color: var(--color-ink);
-  color: var(--color-ink);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
 }
 
 /* Entrada individual */

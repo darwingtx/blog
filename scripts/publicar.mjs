@@ -25,6 +25,7 @@ const ARCHIVOS_COPIA = [
   'SPEC.md',
   'SPEC-2.md',
   'SPEC-3.md',
+  'SPEC-4.md',
   'entrypoint.sh',
 ];
 

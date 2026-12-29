@@ -27,12 +27,11 @@ const {
 // security.csp no hashea `is:inline`: el hash se calcula sobre el mismo texto
 // que se renderiza con set:html y se inserta en la CSP de la página.
 const themeScript = `(() => {
-  const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   let stored = null;
   try {
     stored = localStorage.getItem('theme');
   } catch {}
-  document.documentElement.dataset.theme = stored ?? system;
+  document.documentElement.dataset.theme = stored === 'dark' ? 'dark' : 'light';
 })();`;
 
 const progressScript = `(() => {
@@ -86,8 +85,7 @@ const ogImage = image.startsWith('http') ? image : new URL(image, siteUrl).href;
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
-    <meta name="theme-color" content="#f8f5ef" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0e0e13" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8f5ef" />
   </head>
   <body>
     <a class="skip-link" href="#main">Saltar al contenido</a>

@@ -62,6 +62,8 @@ Mapa de color de etiquetas (fondo tintado + borde de la misma gama, texto en tin
 
 El mapa se define con atributos `data-tag` en `Tags.astro`/`global.css`; una etiqueta nueva desconocida cae al neutro sin tocar código.
 
+Las etiquetas son **solo metadatos internos** (frontmatter, categorías del RSS, editor): no hay páginas de tags ni chips clicables en producción. El sitio público es estrictamente cronológico, del post más reciente al más antiguo. Para consultas por tag, usa los `.md` del repo o la API del editor (`GET /api/posts`).
+
 ## Probar en local
 
 Requiere Node 22 o superior.
@@ -157,7 +159,7 @@ Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sin
 │   ├── data/site.ts         nombre, descripción y enlaces
 │   ├── layouts/Base.astro   HTML base, SEO, tema y barra de progreso
 │   ├── lib/posts.ts         carga, filtrado y utilidades de posts
-│   ├── pages/               rutas: /, /blog/, /blog/[slug]/, /tags/[tag]/,
+│   ├── pages/               rutas: /, /blog/, /blog/[slug]/,
 │   │                        /archivo/, /about/, /404, /rss.xml, /robots.txt
 │   └── styles/global.css    estilos globales y tokens de color
 ├── astro.config.mjs
@@ -180,5 +182,5 @@ Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sin
 ## Notas de diseño
 
 - Sin fuentes externas ni peticiones a CDN: solo stack de fuentes del sistema y un script mínimo para el tema y la barra de lectura.
-- Tema claro por defecto salvo `prefers-color-scheme: dark`; la elección se guarda en `localStorage['theme']` y se aplica antes del primer pintado.
+- Tema claro por defecto siempre (no se consulta `prefers-color-scheme`); solo cambia a oscuro si la persona lo activa con el botón. La elección se guarda en `localStorage['theme']` y se aplica antes del primer pintado.
 - Columna de lectura de 720px, accesible, con enlaces de foco visibles, enlace para saltar al contenido y soporte de `prefers-reduced-motion`.
