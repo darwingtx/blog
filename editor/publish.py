@@ -8,11 +8,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 from typing import Any
 
 DATA_DIR = os.environ.get("BLOG_DATA_DIR", "/data")
@@ -24,6 +27,7 @@ PUBLIC_URL = "https://blog.chewi.dev/"
 POSTS_DIR = os.path.join(DATA_DIR, "posts")
 SITE_DIR = os.path.join(DATA_DIR, "site")
 EDITOR_DIR = os.path.join(DATA_DIR, "editor")
+UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 STATE_PATH = os.path.join(DATA_DIR, "state.json")
 LOG_PATH = os.path.join(DATA_DIR, "editor.log")
 CURRENT_LINK = os.path.join(SITE_DIR, "current")
@@ -35,16 +39,140 @@ DATE_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 MAX_RAW_BYTES = 200 * 1024
 REQUIRED_FIELDS = ("title", "date", "description")
 
+ALLOWED_UPLOAD_TYPES = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/svg+xml": "svg",
+}
+UPLOAD_EXT_TYPES = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "gif": "image/gif",
+    "svg": "image/svg+xml",
+}
+
 _state_lock = threading.Lock()
 
 
 def ensure_dirs() -> None:
-    for path in (DATA_DIR, POSTS_DIR, SITE_DIR, EDITOR_DIR):
+    for path in (DATA_DIR, POSTS_DIR, SITE_DIR, EDITOR_DIR, UPLOADS_DIR):
         os.makedirs(path, exist_ok=True)
     try:
         os.chmod(EDITOR_DIR, 0o700)
     except OSError:
         pass
+    try:
+        os.chmod(UPLOADS_DIR, 0o755)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Subidas de imágenes: /data/uploads servido directamente por nginx
+# ---------------------------------------------------------------------------
+
+def _upload_slug(name: str) -> str:
+    base = os.path.basename(name.replace("\\", "/"))
+    stem = os.path.splitext(base)[0]
+    ascii_stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_stem.lower()).strip("-")
+    slug = slug[:60].strip("-")
+    return slug or "image"
+
+
+def verify_upload_magic(mime: str, data: bytes) -> bool:
+    if mime == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if mime == "image/gif":
+        return data.startswith(b"GIF87a") or data.startswith(b"GIF89a")
+    if mime == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if mime == "image/svg+xml":
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+        text = text.lstrip("\ufeff").lstrip()
+        return (text.startswith("<svg") or text.startswith("<?xml")) and "<svg" in text
+    return False
+
+
+def save_upload(original_name: str, mime: str, data: bytes) -> dict[str, Any]:
+    ensure_dirs()
+    ext = ALLOWED_UPLOAD_TYPES[mime]
+    slug = _upload_slug(original_name)
+    while True:
+        stored = f"{slug}-{secrets.token_hex(4)}.{ext}"
+        final_path = os.path.join(UPLOADS_DIR, stored)
+        if not os.path.exists(final_path):
+            break
+    fd, tmp = tempfile.mkstemp(prefix=".upload.", dir=UPLOADS_DIR)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, final_path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+    return {
+        "url": f"/uploads/{stored}",
+        "name": stored,
+        "original": original_name,
+        "type": mime,
+        "size": len(data),
+    }
+
+
+def list_uploads() -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    try:
+        names = os.listdir(UPLOADS_DIR)
+    except OSError:
+        return items
+    base = os.path.realpath(UPLOADS_DIR)
+    for name in names:
+        if name.startswith(".") or "/" in name or "\\" in name:
+            continue
+        ext = name.rsplit(".", 1)[1].lower() if "." in name else ""
+        mime = UPLOAD_EXT_TYPES.get(ext)
+        if not mime:
+            continue
+        path = os.path.join(UPLOADS_DIR, name)
+        try:
+            st = os.lstat(path)
+        except OSError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        real = os.path.realpath(path)
+        if not real.startswith(base + os.sep):
+            continue
+        items.append(
+            {
+                "name": name,
+                "url": f"/uploads/{name}",
+                "type": mime,
+                "size": st.st_size,
+                "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime)),
+                "_mtime": st.st_mtime,
+            }
+        )
+    items.sort(key=lambda item: (item["_mtime"], item["name"]), reverse=True)
+    for item in items:
+        item.pop("_mtime", None)
+    return items
 
 
 def iso_now() -> str:

@@ -72,6 +72,18 @@
               <input id="f-description" type="text" maxlength="200" required autocomplete="off">
             </div>
             <div class="field field-wide">
+              <label for="f-cover">Portada</label>
+              <div class="cover-controls">
+                <input id="f-cover" type="text" list="uploads-list" placeholder="/uploads/... o /covers/..." autocomplete="off" spellcheck="false">
+                <datalist id="uploads-list"></datalist>
+                <input id="f-cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                <button id="f-cover-upload" type="button" class="btn btn-secondary btn-small">Subir portada</button>
+                <button id="f-cover-clear" type="button" class="btn btn-ghost">Quitar</button>
+              </div>
+              <img id="f-cover-preview" class="cover-preview" alt="Vista previa de la portada" hidden>
+              <p class="field-hint">PNG/JPG 1200×630 recomendado; se usa como og:image al compartir</p>
+            </div>
+            <div class="field field-wide">
               <label for="f-tags">Etiquetas (separadas por comas)</label>
               <input id="f-tags" type="text" placeholder="ia, infraestructura" autocomplete="off">
             </div>
@@ -81,6 +93,33 @@
           </div>
           <div class="field body-field">
             <label for="f-body">Contenido (Markdown)</label>
+            <div class="body-toolbar">
+              <button id="open-image-btn" type="button" class="btn btn-secondary btn-small">Insertar imagen</button>
+            </div>
+            <div id="image-panel" class="image-panel" hidden>
+              <div class="image-panel-grid">
+                <div class="field">
+                  <label for="f-image-file">Archivo de imagen</label>
+                  <input id="f-image-file" type="file" accept="image/*">
+                </div>
+                <div class="field">
+                  <label for="f-image-url">URL de imagen (opcional)</label>
+                  <input id="f-image-url" type="text" placeholder="/uploads/..." autocomplete="off" spellcheck="false">
+                </div>
+                <div class="field">
+                  <label for="f-image-alt">Texto alternativo (alt)</label>
+                  <input id="f-image-alt" type="text" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="f-image-caption">Pie de texto (opcional)</label>
+                  <input id="f-image-caption" type="text" autocomplete="off">
+                </div>
+              </div>
+              <div class="image-panel-actions">
+                <button id="insert-image-btn" type="button" class="btn btn-primary btn-small">Insertar</button>
+                <button id="cancel-image-btn" type="button" class="btn btn-ghost">Cancelar</button>
+              </div>
+            </div>
             <textarea id="f-body" spellcheck="false"></textarea>
           </div>
           <div class="actions">

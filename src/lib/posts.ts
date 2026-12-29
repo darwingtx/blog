@@ -62,16 +62,37 @@ export async function getPosts(lang: Lang = 'es'): Promise<Post[]> {
   return posts.filter((post) => post.data.lang === lang);
 }
 
-// Mapea una portada SVG con PNG rasterizado en public/og/ a su og:image.
-export function ogImageFor(post: Pick<Post, 'data'>): string {
+export interface OgImage {
+  url: string;
+  type: string;
+}
+
+// Elige la imagen social del post y su MIME. Las redes rechazan SVG, así que
+// las portadas SVG se mapean a su PNG rasterizado o al /og.png genérico.
+export function ogImageFor(post: Pick<Post, 'data'>): OgImage {
   const cover = post.data.cover;
-  if (cover) {
-    const match = /^\/covers\/([^/]+)\.svg$/.exec(cover);
-    if (match && existsSync(join(process.cwd(), 'public', 'og', `${match[1]}.png`))) {
-      return `/og/${match[1]}.png`;
-    }
+  if (!cover) {
+    return { url: '/og.png', type: 'image/png' };
   }
-  return '/og.png';
+  const coverSvg = /^\/covers\/([^/]+)\.svg$/.exec(cover);
+  if (coverSvg && existsSync(join(process.cwd(), 'public', 'og', `${coverSvg[1]}.png`))) {
+    return { url: `/og/${coverSvg[1]}.png`, type: 'image/png' };
+  }
+  const uploadRaster = /^\/uploads\/[^/]+\.(png|jpe?g|webp)$/i.exec(cover);
+  if (uploadRaster) {
+    const ext = uploadRaster[1].toLowerCase();
+    const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    return { url: cover, type };
+  }
+  if (/\.svg$/i.test(cover)) {
+    return { url: '/og.png', type: 'image/png' };
+  }
+  const publicRoot = join(process.cwd(), 'public');
+  const relative = cover.replace(/^\/+/, '');
+  if (relative && existsSync(join(publicRoot, relative))) {
+    return { url: cover, type: 'image/png' };
+  }
+  return { url: '/og.png', type: 'image/png' };
 }
 
 export function formatDate(date: Date, lang: Lang = 'es'): string {

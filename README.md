@@ -84,6 +84,18 @@ El mapa se define con atributos `data-tag` en `Tags.astro`/`global.css`; una eti
 
 Las etiquetas son **solo metadatos internos** (frontmatter, categorías del RSS, editor): no hay páginas de tags ni chips clicables en producción. El sitio público es estrictamente cronológico, del post más reciente al más antiguo. Para consultas por tag, usa los `.md` del repo o la API del editor (`GET /api/posts`).
 
+## Imágenes y portada
+
+Las imágenes de los posts se suben desde el editor privado (`/admin/`, ver SPEC-7):
+
+- **Subir una portada**: en el campo **Portada** del formulario, pulsa **Subir portada** (PNG/JPG/WebP) o escribe una ruta `/uploads/...` o `/covers/...`. El campo se guarda como `cover` en el frontmatter y alimenta la tarjeta, la cabecera del artículo y `og:image`. Se recomienda PNG/JPG de **1200×630** (16:9).
+- **Insertar una imagen en el cuerpo**: pulsa **Insertar imagen** bajo el contenido, elige un archivo (o escribe una URL `/uploads/...`), añade el texto alternativo y, si quieres, un pie de texto. El editor inserta el Markdown en el cursor.
+- **Dónde viven**: los archivos se guardan en `/data/uploads/` (fuera de git, dentro del volumen `./data:/data` del stack) y nginx los sirve directamente y sin autenticación en `/uploads/<archivo>`. No se sirven desde `public/`, así que no hace falta reconstruir la imagen para publicarlos.
+- **Límites**: tipos permitidos PNG, JPEG, WebP, GIF y SVG; tamaño máximo **5 MB** por archivo. El servidor comprueba el `Content-Type`, los magic bytes y el tamaño antes de escribir el archivo de forma atómica con un nombre único.
+- **Pie de imagen**: en Markdown, `![alt](/uploads/x.png "pie de texto")` se renderiza como `<figure class="prose-figure"><img … loading="lazy" decoding="async"><figcaption>pie de texto</figcaption></figure>`. Las imágenes sin título (o dentro de un enlace) se renderizan como `<img>` normal con `loading="lazy"` y `decoding="async"`.
+- **og:image**: `ogImageFor` en `src/lib/posts.ts` devuelve `{ url, type }`. Sin portada usa `/og.png` (`image/png`); una portada `/covers/<name>.svg` usa `/og/<name>.png` si existe; una portada `/uploads/<file>.jpg|.jpeg|.png|.webp` se usa tal cual con su MIME (`image/jpeg`, `image/png`, `image/webp`); las portadas SVG (de `/uploads/` o cualquier otra) **nunca** se usan como `og:image` y caen a `/og.png` porque las redes sociales rechazan SVG. Otras rutas internas existentes en `public/` se usan con `image/png` por defecto.
+- **Aviso SVG**: subir SVG está permitido para imágenes del cuerpo, pero un SVG nunca será el `og:image` del post. Para la portada usa PNG/JPG/WebP (o un SVG en `/covers/` con su PNG homólogo en `public/og/`).
+
 ## Probar en local
 
 Requiere Node 22 o superior.
@@ -155,7 +167,7 @@ El script `scripts/publicar.mjs` hace todo el flujo:
 5. Sube la etiqueta `blog-web:1.0.N` en `/opt/homelab/stacks/blog/compose.yml` y ejecuta `docker compose build` y `docker compose up -d` en `/opt/homelab/stacks/blog`.
 6. Hace `curl` a `http://127.0.0.1:8085/` e imprime el estado HTTP.
 
-Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md` y `SPEC-5.md`.
+Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md`, `SPEC-5.md` y `SPEC-7.md`.
 
 ## Estructura
 
@@ -175,6 +187,7 @@ Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sin
 ├── SPEC-3.md                especificación del editor privado
 ├── SPEC-4.md                especificación de archivo y tema
 ├── SPEC-5.md                especificación de SEO, bilingüe y datos estructurados
+├── SPEC-7.md                especificación de imágenes, portada y pie de texto
 ├── src/
 │   ├── components/          Header, Footer, PostCard, PostView, Prose, Tags, ThemeToggle
 │   ├── content/blog/        posts en Markdown
