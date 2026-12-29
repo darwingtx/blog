@@ -5,3 +5,6 @@ dist/
 .DS_Store
 *.log
 .hallmark/
+
+# Datos del editor (posts, sitio construido, contraseña): viven solo en el homelab
+.data/

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>blog.chewi.dev · editor</title>
+  <link rel="stylesheet" href="/admin/editor.css">
+  <script src="/admin/editor.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">blog.chewi.dev · editor</span>
+    <div class="session">
+      <span id="session-status" class="session-status">Comprobando sesión…</span>
+      <button id="logout-btn" type="button" class="btn btn-ghost" hidden>Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="login-view" class="login-view" hidden>
+      <form id="login-form" class="login-card">
+        <h1>Entrar al editor</h1>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary">Entrar al editor</button>
+        <p id="login-error" class="form-msg error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section id="editor-view" class="editor-view" hidden>
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <h2>Posts</h2>
+          <button id="new-post-btn" type="button" class="btn btn-secondary">Nuevo post</button>
+        </div>
+        <ul id="post-list" class="post-list" aria-label="Lista de posts"></ul>
+      </aside>
+
+      <div class="workspace">
+        <form id="post-form" class="post-form" novalidate>
+          <div class="meta-grid">
+            <div class="field field-wide">
+              <label for="f-title">Título</label>
+              <input id="f-title" type="text" required autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="f-slug">Slug</label>
+              <input id="f-slug" type="text" required autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="f-date">Fecha</label>
+              <input id="f-date" type="date" required>
+            </div>
+            <div class="field field-wide">
+              <label for="f-description">Descripción</label>
+              <input id="f-description" type="text" maxlength="200" required autocomplete="off">
+            </div>
+            <div class="field field-wide">
+              <label for="f-tags">Etiquetas (separadas por comas)</label>
+              <input id="f-tags" type="text" placeholder="ia, infraestructura" autocomplete="off">
+            </div>
+            <div class="field field-check">
+              <label><input id="f-draft" type="checkbox"> Borrador</label>
+            </div>
+          </div>
+          <div class="field body-field">
+            <label for="f-body">Contenido (Markdown)</label>
+            <textarea id="f-body" spellcheck="false"></textarea>
+          </div>
+          <div class="actions">
+            <button id="save-btn" type="submit" class="btn btn-primary">Guardar</button>
+            <button id="publish-btn" type="button" class="btn btn-secondary">Publicar</button>
+            <button id="delete-btn" type="button" class="btn btn-danger">Eliminar</button>
+            <span id="form-msg" class="form-msg" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="state-line">Estado: —</span>
+    <span id="deploy-line">Último despliegue: —</span>
+  </footer>
+</body>
+</html>

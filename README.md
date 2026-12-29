@@ -80,9 +80,33 @@ npm run preview
 
 La build genera `dist/` con las páginas estáticas, el RSS, `robots.txt` y el sitemap.
 
+## Editor privado en `/admin`
+
+El sitio publicado sigue siendo 100 % estático (Astro + nginx), pero el contenedor incluye un editor privado con contraseña en **https://blog.chewi.dev/admin** para escribir y publicar sin reconstruir ni reiniciar el contenedor.
+
+- **Configurar la contraseña** (una vez, en el host, con el contenedor `blog-web` levantado):
+
+  ```bash
+  cd /opt/homelab/stacks/blog
+  ./set-password.sh
+  # equivale a: docker exec -it blog-web python3 /srv/editor/set_password.py
+  ```
+
+  Pide la contraseña sin eco y escribe `/data/editor/password.hash` (`scrypt` n=2^14, r=8, p=1, sal aleatoria de 16 bytes). Si aún no existe, `/api/login` responde 503 indicando cómo definirla. La cookie de sesión `blog_sid` es HttpOnly/Secure/SameSite=Lax (30 días) y se firma con HMAC-SHA256 usando `/data/editor/secret.key`. Los secretos viven solo en `data/` en el host, nunca en git.
+
+- **Escribir y publicar**: entra en `/admin/`, pulsa **Nuevo post** (o elige un post del repo, que aparece con el chip **del repo**; al guardarlo se crea una copia en `/data/posts/<slug>.md` que sombrea al original). Rellena título, slug, fecha, descripción, etiquetas, borrador y Markdown. **Guardar** (Ctrl/Cmd+S) hace `PUT /api/post` y lanza la build en segundo plano; **Publicar** hace `POST /api/publish`; **Eliminar** borra la copia del editor (nunca los originales del repo). La barra inferior muestra `Estado:` y `Último despliegue:` y se refresca cada 2 s hasta que la build termina.
+
+- **Publicación en caliente**: la API (`app-src/editor/server.py`, Python 3 stdlib, solo escucha en `127.0.0.1:8096`) encola la build en un hilo que sincroniza `/data/posts/*.md` sobre `/app/src/content/blog/` (partiendo de la copia limpia del repo en `/srv/repo-blog/`), ejecuta `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` sin `npm install`, copia el resultado a `/data/site/build-<ts>/`, verifica las rutas clave y cambia el symlink `/data/site/current` de forma atómica. nginx usa `root /data/site/current;`, así que la build nueva se sirve al instante sin reiniciar el contenedor. Si la build falla (`state.json` → `error`), la build anterior sigue live. Los borradores se listan en el editor pero Astro los excluye del sitio público.
+
+- **Rollback**: las builds anteriores quedan en `/data/site/build-<ts>/`; basta `ln -sfn build-<ts-anterior> /data/site/current` (en el host sobre `data/site/current` o con `docker exec blog-web ...`). El volumen `./data:/data` del stack conserva todo aunque se reconstruya la imagen.
+
+- **Seguridad**: slug validado (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) y comprobación de contención con `realpath`, cuerpos JSON ≤ 300 KB y `Content-Type: application/json` obligatorio (415 si no), rate limit de 5 intentos fallidos de login por IP y 15 minutos (429 con `Retry-After`), `subprocess.run` con lista de argumentos y `shell=False`, sin `eval`/`exec`. nginx añade `X-Robots-Tag: noindex, nofollow` y `Cache-Control: no-store` en `/api`, y una CSP estricta para `/admin` (JS/CSS externos, sin inline); las páginas públicas mantienen su estructura y su CSP de Astro.
+
+- **Archivos del editor**: `editor/server.py`, `editor/publish.py`, `editor/set_password.py` (imagen: `/srv/editor/`) y `admin/index.html`, `admin/editor.css`, `admin/editor.js` (imagen: `/usr/share/nginx/admin/`). `entrypoint.sh` prepara `/data`, arranca la API en segundo plano y ejecuta nginx en primer plano.
+
 ## Desplegar
 
-El despliegue sigue el flujo del repositorio: se hace commit y `git push` a GitHub, y el servidor lo detecta, reconstruye la imagen Docker y reemplaza el contenedor.
+El despliegue de cambios de código sigue el flujo del repositorio: se hace commit y `git push` a GitHub, y el servidor lo detecta, reconstruye la imagen Docker y reemplaza el contenedor. Los posts escritos en `/admin` ya **no necesitan** este flujo: se guardan en `/data/posts/` y se publican en caliente.
 
 ```bash
 git add .
@@ -90,7 +114,7 @@ git commit -m "Nuevo post: ..."
 git push
 ```
 
-La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.30-alpine` para servir, ambas fijadas por digest). La etapa de build instala con `npm ci --ignore-scripts` y en la imagen final solo quedan nginx y `dist/`. `nginx.conf` aplica gzip, caché por tipo de archivo, cabeceras de seguridad (CSP con los hashes que genera Astro, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`, la página 404 propia y `try_files`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build; el build falla si `SITE_URL` no es un origen `https://` válido.
+La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.30-alpine` como runtime, ambas fijadas por digest). La etapa de build instala con `npm ci --ignore-scripts`; en la imagen final quedan nginx, python3, node (copiado del build), `/app` (fuentes + `node_modules`), `/srv/repo-blog`, `/srv/editor`, `/usr/share/nginx/admin` y `dist/` inicial en `/usr/share/nginx/html`. `nginx.conf` aplica gzip, caché por tipo de archivo, cabeceras de seguridad (CSP con los hashes que genera Astro en las páginas públicas, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`, la página 404 propia y `try_files`, además de `/admin/` y el proxy `/api/` → `127.0.0.1:8096`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build; el build falla si `SITE_URL` no es un origen `https://` válido.
 
 ## Publicar en un solo comando
 
@@ -109,7 +133,7 @@ El script `scripts/publicar.mjs` hace todo el flujo:
 5. Sube la etiqueta `blog-web:1.0.N` en `/opt/homelab/stacks/blog/compose.yml` y ejecuta `docker compose build` y `docker compose up -d` en `/opt/homelab/stacks/blog`.
 6. Hace `curl` a `http://127.0.0.1:8085/` e imprime el estado HTTP.
 
-Cualquier fallo detiene el proceso con un error visible. Las especificaciones que guían el proyecto están en `SPEC.md` y `SPEC-2.md`.
+Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md` y `SPEC-3.md`.
 
 ## Estructura
 
@@ -117,8 +141,15 @@ Cualquier fallo detiene el proceso con un error visible. Las especificaciones qu
 ├── public/                  favicon.svg, og.png y archivos estáticos
 ├── scripts/nuevo-post.mjs   generador de posts desde la CLI
 ├── scripts/publicar.mjs     publicar, sincronizar y desplegar en un comando
+├── editor/                  API del editor privado (Python 3 stdlib)
+│   ├── server.py            HTTP 127.0.0.1:8096, auth, rate limit, rutas /api/*
+│   ├── publish.py           sincronización de posts, build Astro y swap atómico
+│   └── set_password.py      genera /data/editor/password.hash (scrypt)
+├── admin/                   UI del editor (/usr/share/nginx/admin/)
+├── entrypoint.sh            arranque: /data, API en background, nginx
 ├── SPEC.md                  especificación inicial del blog
 ├── SPEC-2.md                especificación de portadas y color
+├── SPEC-3.md                especificación del editor privado
 ├── src/
 │   ├── components/          Header, Footer, PostCard, Prose, ThemeToggle
 │   ├── content/blog/        posts en Markdown
@@ -144,6 +175,7 @@ Cualquier fallo detiene el proceso con un error visible. Las especificaciones qu
 | `npm run preview` | Sirve la build de producción en local |
 | `npm run nuevo-post -- "Título"` | Crea un post nuevo con frontmatter base |
 | `npm run publicar -- "mensaje"` | Construye, commitea, pushea, sincroniza y despliega el blog |
+| `/admin` (navegador) | Editor privado: escribir, guardar y publicar posts en caliente |
 
 ## Notas de diseño
 

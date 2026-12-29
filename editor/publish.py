@@ -1,0 +1,637 @@
+"""Publicación del blog: sincroniza posts del editor y reconstruye Astro en segundo plano.
+
+Todo el módulo usa rutas absolutas dentro del contenedor y nunca ejecuta shell.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from typing import Any
+
+DATA_DIR = os.environ.get("BLOG_DATA_DIR", "/data")
+APP_DIR = os.environ.get("BLOG_APP_DIR", "/app")
+PRISTINE_BLOG_DIR = os.environ.get("BLOG_PRISTINE_DIR", "/srv/repo-blog")
+SITE_URL = "https://blog.chewi.dev"
+PUBLIC_URL = "https://blog.chewi.dev/"
+
+POSTS_DIR = os.path.join(DATA_DIR, "posts")
+SITE_DIR = os.path.join(DATA_DIR, "site")
+EDITOR_DIR = os.path.join(DATA_DIR, "editor")
+STATE_PATH = os.path.join(DATA_DIR, "state.json")
+LOG_PATH = os.path.join(DATA_DIR, "editor.log")
+CURRENT_LINK = os.path.join(SITE_DIR, "current")
+BLOG_CONTENT_DIR = os.path.join(APP_DIR, "src", "content", "blog")
+DIST_TMP = os.path.join(APP_DIR, "dist.tmp")
+
+SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+DATE_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-")
+MAX_RAW_BYTES = 200 * 1024
+REQUIRED_FIELDS = ("title", "date", "description")
+
+_state_lock = threading.Lock()
+
+
+def ensure_dirs() -> None:
+    for path in (DATA_DIR, POSTS_DIR, SITE_DIR, EDITOR_DIR):
+        os.makedirs(path, exist_ok=True)
+    try:
+        os.chmod(EDITOR_DIR, 0o700)
+    except OSError:
+        pass
+
+
+def iso_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def atomic_write_json(path: str, obj: Any) -> None:
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    tmp = os.path.join(directory, f".{os.path.basename(path)}.tmp.{os.getpid()}.{threading.get_ident()}")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+def read_state() -> dict[str, Any]:
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"build": None, "status": "error", "error": "estado no disponible", "started": None, "finished": None}
+
+
+def ensure_state() -> None:
+    ensure_dirs()
+    if not os.path.exists(STATE_PATH):
+        now = iso_now()
+        atomic_write_json(
+            STATE_PATH,
+            {"build": "initial", "status": "ok", "error": None, "started": now, "finished": now},
+        )
+    if not os.path.exists(LOG_PATH):
+        try:
+            with open(LOG_PATH, "a", encoding="utf-8"):
+                pass
+        except OSError:
+            pass
+
+
+def log_publish(status: str, message: str) -> None:
+    line = message.replace("\r", " ").replace("\n", " | ").strip()
+    if len(line) > 2000:
+        line = line[-2000:]
+    stamp = iso_now()
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as fh:
+            fh.write(f"{stamp} {status} {line}\n")
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Frontmatter (YAML mínimo, suficiente para el esquema del blog)
+# ---------------------------------------------------------------------------
+
+def split_frontmatter(raw: str) -> tuple[str | None, str]:
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return None, text
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            return "\n".join(lines[1:index]), "\n".join(lines[index + 1 :])
+    return None, text
+
+
+def _strip_comment(value: str) -> str:
+    quote: str | None = None
+    escaped = False
+    for i, ch in enumerate(value):
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and quote == '"':
+            escaped = True
+            continue
+        if quote:
+            if ch == quote:
+                quote = None
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+        elif ch == "#" and (i == 0 or value[i - 1].isspace()):
+            return value[:i].rstrip()
+    return value.strip()
+
+
+def _parse_scalar(value: str) -> str:
+    value = _strip_comment(value.strip())
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, str):
+                return parsed
+        except ValueError:
+            pass
+        return value[1:-1]
+    if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value
+
+
+def parse_frontmatter(raw: str) -> tuple[dict[str, Any] | None, str]:
+    fm_text, body = split_frontmatter(raw)
+    if fm_text is None:
+        return None, body
+    result: dict[str, Any] = {}
+    for line in fm_text.split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^([A-Za-z0-9_-]+):(?:\s*(.*))?$", line)
+        if not match:
+            continue
+        key = match.group(1)
+        value = match.group(2) or ""
+        result[key] = _parse_scalar(value)
+    return result, body
+
+
+def _parse_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    return str(value).strip().lower() in ("true", "yes", "1", "on")
+
+
+def _parse_tags(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    if not isinstance(value, str) or not value.strip():
+        return []
+    text = _strip_comment(value.strip())
+    if text.startswith("[") and text.endswith("]"):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                return [str(item) for item in parsed]
+        except ValueError:
+            text = text[1:-1]
+    tags = []
+    for item in text.split(","):
+        cleaned = _parse_scalar(item)
+        if cleaned:
+            tags.append(cleaned)
+    return tags
+
+
+def validate_raw(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
+    if not isinstance(raw, str):
+        return None, "raw debe ser texto"
+    if len(raw.encode("utf-8")) > MAX_RAW_BYTES:
+        return None, "raw demasiado grande (máximo 200 KB)"
+    fm_text, _body = split_frontmatter(raw)
+    if fm_text is None:
+        return None, "frontmatter inválido: debe estar delimitado por ---"
+    fields, _ = parse_frontmatter(raw)
+    if fields is None:
+        return None, "frontmatter inválido: debe estar delimitado por ---"
+    for required in REQUIRED_FIELDS:
+        value = fields.get(required)
+        if not isinstance(value, str) or not value.strip():
+            return None, f"falta el campo obligatorio en frontmatter: {required}"
+    return fields, None
+
+
+def derive_slug(filename: str) -> str:
+    stem = filename[:-3] if filename.endswith(".md") else filename
+    return DATE_PREFIX_RE.sub("", stem, count=1)
+
+
+def _post_meta(raw: str, slug: str, source: str, mtime: float) -> dict[str, Any]:
+    fields, _ = parse_frontmatter(raw)
+    fields = fields or {}
+    title = fields.get("title")
+    date = fields.get("date")
+    updated = fields.get("updated")
+    return {
+        "slug": slug,
+        "title": str(title) if title not in (None, "") else slug,
+        "date": str(date) if date not in (None, "") else "",
+        "draft": _parse_bool(fields.get("draft")),
+        "tags": _parse_tags(fields.get("tags")),
+        "source": source,
+        "updated": str(updated) if updated not in (None, "") else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(mtime)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Posts: lectura, escritura y borrado contenidos en /data/posts
+# ---------------------------------------------------------------------------
+
+def _safe_posts_path(slug: str) -> str:
+    if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+        raise ValueError("slug inválido")
+    base = os.path.realpath(POSTS_DIR)
+    candidate = os.path.realpath(os.path.join(base, slug + ".md"))
+    if candidate != base and not candidate.startswith(base + os.sep):
+        raise ValueError("ruta fuera de /data/posts")
+    if os.path.dirname(candidate) != base:
+        raise ValueError("ruta fuera de /data/posts")
+    return candidate
+
+
+def editor_posts() -> dict[str, dict[str, Any]]:
+    posts: dict[str, dict[str, Any]] = {}
+    if not os.path.isdir(POSTS_DIR):
+        return posts
+    for name in sorted(os.listdir(POSTS_DIR)):
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(POSTS_DIR, name)
+        if not os.path.isfile(path):
+            continue
+        slug = name[:-3]
+        if not SLUG_RE.fullmatch(slug):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                raw = fh.read()
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        posts[slug] = _post_meta(raw, slug, "editor", mtime)
+    return posts
+
+
+def repo_posts() -> dict[str, dict[str, Any]]:
+    posts: dict[str, dict[str, Any]] = {}
+    if not os.path.isdir(BLOG_CONTENT_DIR):
+        return posts
+    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(BLOG_CONTENT_DIR, name)
+        if not os.path.isfile(path):
+            continue
+        slug = derive_slug(name)
+        if not SLUG_RE.fullmatch(slug):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                raw = fh.read()
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        posts[slug] = _post_meta(raw, slug, "repo", mtime)
+    return posts
+
+
+def list_posts() -> list[dict[str, Any]]:
+    merged = repo_posts()
+    merged.update(editor_posts())
+    items = list(merged.values())
+    items.sort(key=lambda item: item["slug"])
+    items.sort(key=lambda item: item.get("date") or "", reverse=True)
+    return items
+
+
+def _repo_paths_by_slug() -> dict[str, list[str]]:
+    mapping: dict[str, list[str]] = {}
+    if not os.path.isdir(BLOG_CONTENT_DIR):
+        return mapping
+    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
+        if not name.endswith(".md"):
+            continue
+        mapping.setdefault(derive_slug(name), []).append(os.path.join(BLOG_CONTENT_DIR, name))
+    return mapping
+
+
+def read_post(slug: str) -> tuple[str, str] | None:
+    path = _safe_posts_path(slug)
+    if os.path.isfile(path):
+        with open(path, "r", encoding="utf-8") as fh:
+            return "editor", fh.read()
+    repo_path = _repo_paths_by_slug().get(slug)
+    if repo_path and os.path.isfile(repo_path[0]):
+        with open(repo_path[0], "r", encoding="utf-8") as fh:
+            return "repo", fh.read()
+    return None
+
+
+def write_post(slug: str, raw: str) -> None:
+    ensure_dirs()
+    path = _safe_posts_path(slug)
+    os.makedirs(POSTS_DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{slug}.", suffix=".tmp", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(raw)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+class RepoOnlyPostError(Exception):
+    pass
+
+
+class PostNotFoundError(Exception):
+    pass
+
+
+def delete_post(slug: str) -> None:
+    path = _safe_posts_path(slug)
+    if os.path.isfile(path):
+        os.unlink(path)
+        return
+    if slug in repo_posts():
+        raise RepoOnlyPostError("no se pueden eliminar posts del repositorio")
+    raise PostNotFoundError("post no encontrado")
+
+
+def is_draft_slug(slug: str) -> bool:
+    try:
+        path = _safe_posts_path(slug)
+        if not os.path.isfile(path):
+            return False
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            fields, _ = parse_frontmatter(fh.read())
+        return bool(fields and _parse_bool(fields.get("draft")))
+    except (OSError, ValueError):
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Pipeline de publicación
+# ---------------------------------------------------------------------------
+
+class PublishError(Exception):
+    pass
+
+
+def _sync_posts() -> None:
+    """Reinicia la copia de posts del repo desde la imagen y aplica /data/posts.
+
+    Así los posts del repo nunca se pierden (si se borra una copia del editor,
+    vuelve el original) y cada slug del editor sobrescribe al del repo.
+    """
+    os.makedirs(APP_DIR, exist_ok=True)
+    if os.path.isdir(PRISTINE_BLOG_DIR):
+        if os.path.isdir(BLOG_CONTENT_DIR):
+            shutil.rmtree(BLOG_CONTENT_DIR)
+        elif os.path.exists(BLOG_CONTENT_DIR):
+            os.unlink(BLOG_CONTENT_DIR)
+        shutil.copytree(PRISTINE_BLOG_DIR, BLOG_CONTENT_DIR)
+    else:
+        os.makedirs(BLOG_CONTENT_DIR, exist_ok=True)
+
+    repo_by_slug: dict[str, list[str]] = {}
+    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
+        if name.endswith(".md"):
+            repo_by_slug.setdefault(derive_slug(name), []).append(name)
+
+    if not os.path.isdir(POSTS_DIR):
+        return
+    for name in sorted(os.listdir(POSTS_DIR)):
+        if not name.endswith(".md"):
+            continue
+        source = os.path.join(POSTS_DIR, name)
+        if not os.path.isfile(source):
+            continue
+        real_source = os.path.realpath(source)
+        if not real_source.startswith(os.path.realpath(POSTS_DIR) + os.sep):
+            continue
+        slug = name[:-3]
+        targets = repo_by_slug.get(slug) or [name]
+        for target_name in targets:
+            target = os.path.join(BLOG_CONTENT_DIR, target_name)
+            tmp = target + f".tmp.{os.getpid()}.{threading.get_ident()}"
+            try:
+                shutil.copyfile(source, tmp)
+                os.replace(tmp, target)
+            finally:
+                if os.path.exists(tmp):
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+
+
+def _make_build_id() -> str:
+    base = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    candidate = base
+    counter = 2
+    while os.path.exists(os.path.join(SITE_DIR, f"build-{candidate}")):
+        candidate = f"{base}-{counter}"
+        counter += 1
+    return candidate
+
+
+def _remove_path(path: str) -> None:
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.unlink(path)
+    except OSError:
+        pass
+
+
+def _switch_current(build_id: str) -> None:
+    target = f"build-{build_id}"
+    tmp_link = os.path.join(SITE_DIR, f".current.tmp.{os.getpid()}.{threading.get_ident()}")
+    _remove_path(tmp_link)
+    os.symlink(target, tmp_link)
+    try:
+        os.replace(tmp_link, CURRENT_LINK)
+    finally:
+        if os.path.lexists(tmp_link):
+            try:
+                os.unlink(tmp_link)
+            except OSError:
+                pass
+
+
+def _last_error(result: subprocess.CompletedProcess[str]) -> str:
+    stderr = (result.stderr or "").strip()
+    stdout = (result.stdout or "").strip()
+    message = stderr or stdout or f"la build falló con código {result.returncode}"
+    return message[-2000:]
+
+
+def _run_pipeline(slugs: list[str]) -> None:
+    ensure_dirs()
+    build_id = _make_build_id()
+    started = iso_now()
+    with _state_lock:
+        atomic_write_json(
+            STATE_PATH,
+            {"build": build_id, "status": "building", "error": None, "started": started, "finished": None},
+        )
+
+    build_dir = os.path.join(SITE_DIR, f"build-{build_id}")
+    tmp_build_dir = os.path.join(SITE_DIR, f".tmp-build-{build_id}-{os.getpid()}-{threading.get_ident()}")
+    copied = False
+    try:
+        _sync_posts()
+
+        _remove_path(DIST_TMP)
+        env = os.environ.copy()
+        env["SITE_URL"] = SITE_URL
+        env["ASTRO_TELEMETRY_DISABLED"] = "1"
+        env["NO_COLOR"] = "1"
+        cmd = ["node", "node_modules/astro/bin/astro.mjs", "build", "--outDir", DIST_TMP]
+        try:
+            result = subprocess.run(
+                cmd,
+                cwd=APP_DIR,
+                env=env,
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except subprocess.TimeoutExpired as exc:
+            stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            raise PublishError(("la build excedió el tiempo límite\n" + stderr).strip()[-2000:]) from exc
+        except OSError as exc:
+            raise PublishError(f"no se pudo ejecutar node: {exc}") from exc
+
+        if result.returncode != 0:
+            raise PublishError(_last_error(result))
+        if not os.path.isdir(DIST_TMP):
+            raise PublishError("la build no generó el directorio de salida")
+
+        _remove_path(tmp_build_dir)
+        shutil.copytree(DIST_TMP, tmp_build_dir)
+        _remove_path(DIST_TMP)
+        if os.path.exists(build_dir):
+            _remove_path(build_dir)
+        os.replace(tmp_build_dir, build_dir)
+        copied = True
+
+        # Verificaciones mínimas antes de hacer el swap atómico.
+        for rel in ("index.html", "blog/index.html"):
+            if not os.path.isfile(os.path.join(build_dir, rel)):
+                raise PublishError(f"la build no contiene {rel}")
+        for slug in slugs:
+            if not SLUG_RE.fullmatch(slug):
+                continue
+            if is_draft_slug(slug):
+                continue
+            post_file = os.path.join(POSTS_DIR, f"{slug}.md")
+            if not os.path.isfile(post_file):
+                continue
+            if not os.path.isfile(os.path.join(build_dir, "blog", slug, "index.html")):
+                raise PublishError(f"la build no contiene blog/{slug}/index.html")
+
+        _switch_current(build_id)
+        finished = iso_now()
+        with _state_lock:
+            atomic_write_json(
+                STATE_PATH,
+                {"build": build_id, "status": "ok", "error": None, "started": started, "finished": finished},
+            )
+        log_publish("ok", f"build-{build_id} publicado")
+    except Exception as exc:  # noqa: BLE001 - cualquier fallo debe dejar estado error
+        message = str(exc).strip() or exc.__class__.__name__
+        if len(message) > 2000:
+            message = message[-2000:]
+        if copied and os.path.isdir(build_dir):
+            _remove_path(build_dir)
+        finished = iso_now()
+        with _state_lock:
+            atomic_write_json(
+                STATE_PATH,
+                {"build": build_id, "status": "error", "error": message, "started": started, "finished": finished},
+            )
+        log_publish("error", message)
+    finally:
+        _remove_path(tmp_build_dir)
+        _remove_path(DIST_TMP)
+
+
+class PublishManager:
+    """Un único hilo de publicación; si llegan peticiones durante una build, repite al terminar."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._pending = False
+        self._pending_slugs: set[str] = set()
+        self._started = False
+
+    def start(self) -> None:
+        with self._cond:
+            if self._started:
+                return
+            worker = threading.Thread(target=self._worker, name="blog-publisher", daemon=True)
+            self._started = True
+            worker.start()
+
+    def trigger(self, slug: str | None = None) -> None:
+        self.start()
+        with self._cond:
+            self._pending = True
+            if slug:
+                self._pending_slugs.add(slug)
+            self._cond.notify()
+
+    def _worker(self) -> None:
+        while True:
+            with self._cond:
+                while not self._pending:
+                    self._cond.wait()
+                self._pending = False
+                slugs = sorted(self._pending_slugs)
+                self._pending_slugs.clear()
+            _run_pipeline(slugs)
+
+
+manager = PublishManager()
+
+
+def current_build() -> str | None:
+    try:
+        target = os.readlink(CURRENT_LINK)
+        return os.path.basename(target.rstrip("/"))
+    except OSError:
+        return None
+
+
+def status_payload() -> dict[str, Any]:
+    state = read_state()
+    payload = dict(state)
+    payload["current_build"] = current_build()
+    payload["url"] = PUBLIC_URL
+    return payload
