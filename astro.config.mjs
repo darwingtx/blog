@@ -1,7 +1,9 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
+import { satteri } from '@astrojs/markdown-satteri';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rehypeFigure } from './src/lib/rehype-figure.mjs';
 
 // Dominio canónico del blog. SITE_URL permite sobrescribirlo en build.
 const rawSite = process.env.SITE_URL || 'https://blog.chewi.dev';
@@ -148,8 +150,13 @@ export default defineConfig({
   build: { inlineStylesheets: 'always' },
   // El sello de Hallmark debe conservarse en el CSS inline; sin minificar sigue siendo un archivo pequeño.
   vite: { build: { cssMinify: false } },
-  // Bloques de código planos, sin resaltado arcoíris.
-  markdown: { syntaxHighlight: false },
+  // Bloques de código planos, sin resaltado arcoíris. Sätteri es el procesador
+  // por defecto de Astro 7 y sus hastPlugins cumplen el papel de rehypePlugins
+  // sin instalar @astrojs/markdown-remark (dependencia de terceros).
+  markdown: {
+    syntaxHighlight: false,
+    processor: satteri({ hastPlugins: [rehypeFigure] }),
+  },
   integrations: [
     sitemap({
       serialize(item) {

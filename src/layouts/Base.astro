@@ -18,6 +18,7 @@ interface Props {
   isHome?: boolean;
   isArticle?: boolean;
   image?: string;
+  imageType?: string;
   imageAlt?: string;
   alternates?: Alternate[];
   publishedTime?: string;
@@ -32,6 +33,7 @@ const {
   isHome = false,
   isArticle = false,
   image = '/og.png',
+  imageType = 'image/png',
   imageAlt: imageAltProp,
   alternates = [
     { hreflang: lang, href: new URL(Astro.url.pathname, Astro.site ?? site.url).href },
@@ -108,7 +110,7 @@ const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImage} />
-    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:type" content={imageType} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={imageAlt} />

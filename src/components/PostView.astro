@@ -34,7 +34,7 @@ const wordCount = countWords(post.body ?? '');
 const alternates = postAlternates(post, allPosts);
 const indexHref = lang === 'en' ? '/en/blog/' : '/blog/';
 const jsonLd = [
-  postJsonLd(post, translation, canonical, absoluteUrl(ogImage), wordCount),
+  postJsonLd(post, translation, canonical, absoluteUrl(ogImage.url), wordCount),
   breadcrumbJsonLd(post, canonical),
 ];
 const translationLabel = lang === 'en' ? t('en', 'readInSpanish') : t('es', 'readInEnglish');
@@ -45,7 +45,8 @@ const translationLabel = lang === 'en' ? t('en', 'readInSpanish') : t('es', 'rea
   description={post.data.description}
   lang={lang}
   isArticle
-  image={ogImage}
+  image={ogImage.url}
+  imageType={ogImage.type}
   imageAlt={post.data.title}
   alternates={alternates}
   publishedTime={post.data.date.toISOString()}

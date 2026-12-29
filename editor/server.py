@@ -33,6 +33,7 @@ HASH_BYTES = 32
 COOKIE_NAME = "blog_sid"
 COOKIE_MAX_AGE = 2592000  # 30 días
 MAX_BODY_BYTES = 300 * 1024
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 RATE_LIMIT_MAX = 5
 RATE_LIMIT_WINDOW = 15 * 60
 
@@ -355,10 +356,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             self._send_json(200, publish.status_payload())
             return
+        if path == "/api/uploads":
+            self._send_json(200, publish.list_uploads())
+            return
         self._send_error_json(404, "no encontrado")
 
     def _handle_post(self) -> None:
-        path, _query = self._route()
+        path, query = self._route()
         if path == "/api/login":
             self._handle_login()
             return
@@ -372,6 +376,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send_error_json(401, "no autorizado")
             return
 
+        if path == "/api/upload":
+            self._handle_upload(query)
+            return
         if path == "/api/post/delete":
             data = self._read_json_body()
             slug = data.get("slug")
@@ -427,6 +434,29 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, str(exc))
         publish.manager.trigger(slug)
         self._send_json(200, {"ok": True, "slug": slug, "publish": "queued"})
+
+    def _handle_upload(self, query: dict[str, list[str]]) -> None:
+        mime = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if mime not in publish.ALLOWED_UPLOAD_TYPES:
+            raise HttpError(415, "tipo de archivo no permitido")
+        name = (query.get("name") or [""])[0]
+        if not name.strip():
+            raise HttpError(400, "name requerido")
+        raw_length = self.headers.get("Content-Length")
+        try:
+            length = int(raw_length) if raw_length is not None else -1
+        except ValueError as exc:
+            raise HttpError(400, "Content-Length inválido") from exc
+        if length < 0:
+            raise HttpError(400, "Content-Length inválido")
+        if length > MAX_UPLOAD_BYTES:
+            raise HttpError(413, "archivo demasiado grande (máximo 5 MB)")
+        data = self.rfile.read(min(length, MAX_UPLOAD_BYTES)) if length else b""
+        if len(data) < length:
+            raise HttpError(400, "cuerpo incompleto")
+        if not publish.verify_upload_magic(mime, data):
+            raise HttpError(400, "el contenido no coincide con el tipo declarado")
+        self._send_json(200, publish.save_upload(name, mime, data))
 
     def _handle_login(self) -> None:
         if not password_configured():
