@@ -17,8 +17,14 @@ function calculateReadingTime(body: string): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export function slugFromId(id: string): string {
-  return id.replace(/\.mdx?$/, '').replace(/^\d{4}-\d{2}-\d{2}-/, '');
+  const slug = id.replace(/\.mdx?$/, '').replace(/^\d{4}-\d{2}-\d{2}-/, '');
+  if (!SLUG_PATTERN.test(slug)) {
+    throw new Error(`Slug inválido en el nombre de archivo "${id}": usa minúsculas, números y guiones.`);
+  }
+  return slug;
 }
 
 // En producción los borradores se excluyen por completo de la build.

@@ -63,7 +63,7 @@ git commit -m "Nuevo post: ..."
 git push
 ```
 
-La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.27-alpine` para servir), usando `nginx.conf` con gzip, caché para assets y `try_files`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build.
+La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.30-alpine` para servir, ambas fijadas por digest). La etapa de build instala con `npm ci --ignore-scripts` y en la imagen final solo quedan nginx y `dist/`. `nginx.conf` aplica gzip, caché por tipo de archivo, cabeceras de seguridad (CSP con los hashes que genera Astro, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`, la página 404 propia y `try_files`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build; el build falla si `SITE_URL` no es un origen `https://` válido.
 
 ## Estructura
 

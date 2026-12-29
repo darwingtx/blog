@@ -1,10 +1,14 @@
+// El dominio visible se deriva del `site` de astro.config.mjs (import.meta.env.SITE),
+// que a su vez viene de SITE_URL: así el dominio se define en un solo lugar.
+const siteUrl = new URL(import.meta.env.SITE);
+
 // Datos centrales del sitio para no repetir textos ni enlaces en cada página.
 export const site = {
-  name: 'blog.chewi.dev',
+  name: siteUrl.host,
   author: 'Darwin Castaño',
   description:
     'Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab.',
-  url: 'https://blog.chewi.dev',
+  url: siteUrl.origin,
   intro:
     'Escribo sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y lo que aprendo por el camino.',
   links: {

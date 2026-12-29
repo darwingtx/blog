@@ -7,7 +7,7 @@ import { site } from '../data/site';
 const posts = await getPosts();
 ---
 
-<Base title="blog.chewi.dev, Darwin Castaño" description={site.description} isHome>
+<Base title={`${site.name}, Darwin Castaño`} description={site.description} isHome>
   <header class="page-head">
     <h1>Darwin Castaño</h1>
     <p class="lead">{site.intro}</p>

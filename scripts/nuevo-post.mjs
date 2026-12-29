@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Crea un esqueleto de post en src/content/blog/YYYY-MM-DD-slug.md
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,17 +29,14 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'src', 'content', 'blog');
 const archivo = join(dir, `${fecha}-${slug}.md`);
 
-if (existsSync(archivo)) {
-  console.error(`El archivo ya existe: ${archivo}`);
-  process.exit(1);
-}
-
 mkdirSync(dir, { recursive: true });
 
-const tituloYaml = titulo.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+// JSON.stringify produce un escalar YAML entre comillas dobles válido:
+// escapa comillas, barras invertidas, saltos de línea y caracteres de control.
+const tituloYaml = JSON.stringify(titulo);
 
 const contenido = `---
-title: "${tituloYaml}"
+title: ${tituloYaml}
 description: "Escribe aquí una descripción de hasta 200 caracteres."
 date: ${fecha}
 tags: []
@@ -50,5 +47,14 @@ lang: "es"
 Empieza a escribir aquí.
 `;
 
-writeFileSync(archivo, contenido, 'utf8');
+// flag 'wx' crea el archivo solo si no existe: nunca sobrescribe.
+try {
+  writeFileSync(archivo, contenido, { encoding: 'utf8', flag: 'wx' });
+} catch (err) {
+  if (err.code === 'EEXIST') {
+    console.error(`El archivo ya existe: ${archivo}`);
+    process.exit(1);
+  }
+  throw err;
+}
 console.log(archivo);
