@@ -327,10 +327,17 @@ button:disabled {
 
 .post-header h1 {
   margin-bottom: var(--space-md);
-  text-decoration: underline;
-  text-decoration-color: var(--color-accent);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 0.16em;
+  text-decoration: none;
+}
+
+/* Barra roja corta sobre el título: marca de acento sin subrayar el titular entero */
+.post-header h1::before {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 6px;
+  margin-bottom: var(--space-md);
+  background: var(--color-accent);
 }
 
 .post-meta {
