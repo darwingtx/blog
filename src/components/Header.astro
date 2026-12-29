@@ -1,5 +1,6 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
+import Logo from './Logo.astro';
 import { site } from '../data/site';
 import { t, type Lang } from '../lib/i18n';
 
@@ -16,7 +17,7 @@ const switchLang = lang === 'en' ? 'es' : 'en';
 
 <header class="site-header">
   <div class="container">
-    <a class="brand" href={homeHref}>{site.name}</a>
+    <a class="brand" href={homeHref}><Logo class="brand-icon" />{site.name}</a>
     <nav class="site-nav" aria-label={t(lang, 'navAria')}>
       <a href={indexHref}>{t(lang, 'navIndex')}</a>
       <a href={aboutHref}>{t(lang, 'navAbout')}</a>

@@ -55,6 +55,13 @@
   white-space: nowrap;
 }
 
+.brand-icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--color-ink);
+}
+
 .brand::after {
   content: "";
   flex: none;
