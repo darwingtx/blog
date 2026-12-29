@@ -55,6 +55,18 @@
               <label for="f-date">Fecha</label>
               <input id="f-date" type="date" required>
             </div>
+            <div class="field">
+              <label for="f-lang">Idioma</label>
+              <select id="f-lang">
+                <option value="es">Español (es)</option>
+                <option value="en">English (en)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-translationof">Traducción de</label>
+              <input id="f-translationof" type="text" list="translationof-list" placeholder="slug-del-post-en-español" autocomplete="off" spellcheck="false">
+              <datalist id="translationof-list"></datalist>
+            </div>
             <div class="field field-wide">
               <label for="f-description">Descripción</label>
               <input id="f-description" type="text" maxlength="200" required autocomplete="off">

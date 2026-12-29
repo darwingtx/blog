@@ -4,14 +4,25 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { site } from '../data/site';
 import { scriptCspHash } from '../lib/csp';
+import { t, type Lang } from '../lib/i18n';
+import {
+  hasTranslationPair,
+  localeByLang,
+  type Alternate,
+} from '../lib/seo';
 
 interface Props {
   title: string;
   description?: string;
-  lang?: 'es' | 'en';
+  lang?: Lang;
   isHome?: boolean;
   isArticle?: boolean;
   image?: string;
+  imageAlt?: string;
+  alternates?: Alternate[];
+  publishedTime?: string;
+  modifiedTime?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
 const {
@@ -21,6 +32,14 @@ const {
   isHome = false,
   isArticle = false,
   image = '/og.png',
+  imageAlt: imageAltProp,
+  alternates = [
+    { hreflang: lang, href: new URL(Astro.url.pathname, Astro.site ?? site.url).href },
+    { hreflang: 'x-default', href: new URL(Astro.url.pathname, Astro.site ?? site.url).href },
+  ],
+  publishedTime,
+  modifiedTime,
+  jsonLd,
 } = Astro.props;
 
 // Scripts inline (tema antes del primer pintado y barra de progreso).
@@ -52,8 +71,15 @@ if (isArticle) Astro.csp?.insertScriptHash(scriptCspHash(progressScript));
 
 const siteUrl = Astro.site ?? new URL(site.url);
 const canonical = new URL(Astro.url.pathname, siteUrl).href;
-const pageTitle = isHome ? `${site.name}, Darwin Castaño` : `${title} · ${site.name}`;
+const homeTitle = lang === 'en' ? 'Darwin Castaño, blog' : `${site.name}, ${site.author}`;
+const imageAlt = imageAltProp ?? (isHome ? homeTitle : `${site.name}, ${site.author}`);
+const bareTitle = isHome ? homeTitle : title;
+const pageTitle = isHome ? bareTitle : `${title} · ${site.name}`;
 const ogImage = image.startsWith('http') ? image : new URL(image, siteUrl).href;
+const alternateLocale = lang === 'es' ? localeByLang.en : localeByLang.es;
+const hasAlternateLocale = hasTranslationPair(alternates, lang);
+const rssHref = lang === 'en' ? '/en/rss.xml' : '/rss.xml';
+const jsonLdBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
@@ -66,37 +92,52 @@ const ogImage = image.startsWith('http') ? image : new URL(image, siteUrl).href;
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {alternates.map((alternate) => (
+      <link rel="alternate" hreflang={alternate.hreflang} href={alternate.href} />
+    ))}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate" type="application/rss+xml" title={site.name} href="/rss.xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="alternate" type="application/rss+xml" title={site.name} href={rssHref} />
 
     <meta property="og:type" content={isArticle ? 'article' : 'website'} />
     <meta property="og:site_name" content={site.name} />
-    <meta property="og:locale" content="es_CO" />
-    <meta property="og:title" content={pageTitle} />
+    <meta property="og:locale" content={localeByLang[lang]} />
+    {hasAlternateLocale && <meta property="og:locale:alternate" content={alternateLocale} />}
+    <meta property="og:title" content={bareTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={`${site.name}, Darwin Castaño`} />
+    <meta property="og:image:alt" content={imageAlt} />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
+    <!-- TODO: añadir twitter:site y twitter:creator cuando esté el handle de Darwin; no inventar ni emitir etiquetas vacías. -->
+    <meta name="twitter:title" content={bareTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
+    {isArticle && <meta name="author" content={site.author} />}
+    {isArticle && publishedTime && <meta property="article:published_time" content={publishedTime} />}
+    {isArticle && modifiedTime && <meta property="article:modified_time" content={modifiedTime} />}
+
     <meta name="theme-color" content="#f8f5ef" />
+    {jsonLdBlocks.map((data) => (
+      <script type="application/ld+json" set:html={JSON.stringify(data)} />
+    ))}
   </head>
   <body>
-    <a class="skip-link" href="#main">Saltar al contenido</a>
+    <a class="skip-link" href="#main">{t(lang, 'skipLink')}</a>
     {isArticle && (
       <div class="progress" aria-hidden="true"><span></span></div>
     )}
-    <Header />
+    <Header lang={lang} />
     <main id="main" class="site-main">
       <slot />
     </main>
-    <Footer />
+    <Footer lang={lang} />
     {isArticle && (
       <script is:inline set:html={progressScript} />
     )}

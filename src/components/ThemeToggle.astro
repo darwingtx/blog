@@ -1,16 +1,27 @@
 ---
 import { scriptCspHash } from '../lib/csp';
+import { t, type Lang } from '../lib/i18n';
+
+interface Props {
+  lang?: Lang;
+}
+const { lang = 'es' } = Astro.props;
 
 // Script inline (is:inline). security.csp no hashea `is:inline`: el hash se
 // calcula sobre el mismo texto que se renderiza con set:html y se inserta en la CSP.
+const labels = {
+  light: t(lang, 'themeLight'),
+  dark: t(lang, 'themeDark'),
+};
 const toggleScript = `(() => {
   const root = document.documentElement;
   const button = document.querySelector('[data-theme-toggle]');
   if (!button) return;
+  const labels = ${JSON.stringify(labels)};
   const updateLabel = () =>
     button.setAttribute(
       'aria-label',
-      root.dataset.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'
+      root.dataset.theme === 'dark' ? labels.light : labels.dark
     );
   updateLabel();
   button.addEventListener('click', () => {
@@ -26,7 +37,7 @@ const toggleScript = `(() => {
 Astro.csp?.insertScriptHash(scriptCspHash(toggleScript));
 ---
 
-<button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema" title="Cambiar tema">
+<button type="button" class="theme-toggle" data-theme-toggle aria-label={t(lang, 'themeToggle')} title={t(lang, 'themeToggle')}>
   <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8Z"></path>
   </svg>

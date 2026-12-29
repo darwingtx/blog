@@ -1,0 +1,111 @@
+---
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Prose from './Prose.astro';
+import Tags from './Tags.astro';
+import { formatDate, getAllPosts, getPosts, ogImageFor, countWords, type Post } from '../lib/posts';
+import { t } from '../lib/i18n';
+import {
+  absoluteUrl,
+  breadcrumbJsonLd,
+  findTranslation,
+  postAlternates,
+  postJsonLd,
+  postPath,
+} from '../lib/seo';
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const lang = post.data.lang;
+const { Content } = await render(post);
+const posts = await getPosts(lang);
+const allPosts = await getAllPosts();
+const index = posts.findIndex((item) => item.slug === post.slug);
+const newer = index > 0 ? posts[index - 1] : null;
+const older = index < posts.length - 1 ? posts[index + 1] : null;
+const translation = findTranslation(post, allPosts);
+const translationPath = translation ? postPath(translation) : null;
+const canonical = absoluteUrl(postPath(post));
+const ogImage = ogImageFor(post);
+const wordCount = countWords(post.body ?? '');
+const alternates = postAlternates(post, allPosts);
+const indexHref = lang === 'en' ? '/en/blog/' : '/blog/';
+const jsonLd = [
+  postJsonLd(post, translation, canonical, absoluteUrl(ogImage), wordCount),
+  breadcrumbJsonLd(post, canonical),
+];
+const translationLabel = lang === 'en' ? t('en', 'readInSpanish') : t('es', 'readInEnglish');
+---
+
+<Base
+  title={post.data.title}
+  description={post.data.description}
+  lang={lang}
+  isArticle
+  image={ogImage}
+  imageAlt={post.data.title}
+  alternates={alternates}
+  publishedTime={post.data.date.toISOString()}
+  modifiedTime={(post.data.updated ?? post.data.date).toISOString()}
+  jsonLd={jsonLd}
+>
+  <article class="post">
+    {translationPath && (
+      <p class="post-translation">
+        <a href={translationPath}>{translationLabel}</a>
+      </p>
+    )}
+    <header class="post-header">
+      <h1>{post.data.title}</h1>
+      <p class="post-meta">
+        <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date, lang)}</time>
+        <span>{post.readingTime} {t(lang, 'readingTime')}</span>
+        {post.data.updated && <span>{t(lang, 'postUpdated')} {formatDate(post.data.updated, lang)}</span>}
+      </p>
+      <Tags tags={post.data.tags} lang={lang} />
+    </header>
+
+    {post.data.cover && (
+      <img
+        class="post-cover"
+        src={post.data.cover}
+        alt=""
+        width="1200"
+        height="630"
+        loading="lazy"
+        decoding="async"
+      />
+    )}
+
+    <section class="post-body" aria-label={t(lang, 'postContentAria')}>
+      <Prose lang={lang}>
+        <Content />
+      </Prose>
+    </section>
+
+    <footer class="post-footer">
+      <nav class="post-nav" aria-label={t(lang, 'postAdjacentAria')}>
+        <div>
+          {older && (
+            <>
+              <span class="post-nav-label">{t(lang, 'postPrev')}</span>
+              <a href={postPath(older)}>{older.data.title}</a>
+            </>
+          )}
+        </div>
+        <div>
+          {newer && (
+            <>
+              <span class="post-nav-label">{t(lang, 'postNext')}</span>
+              <a class="next" href={postPath(newer)}>{newer.data.title}</a>
+            </>
+          )}
+        </div>
+      </nav>
+      <p><a class="back-link" href={indexHref}>{t(lang, 'postBack')}</a></p>
+    </footer>
+  </article>
+</Base>

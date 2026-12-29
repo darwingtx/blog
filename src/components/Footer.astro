@@ -1,14 +1,21 @@
 ---
 import { site } from '../data/site';
+import { t, type Lang } from '../lib/i18n';
+
+interface Props {
+  lang?: Lang;
+}
+const { lang = 'es' } = Astro.props;
 const year = new Date().getFullYear();
+const rssHref = lang === 'en' ? '/en/rss.xml' : '/rss.xml';
 ---
 
 <footer class="site-footer">
   <div class="container">
     <p>© {year} {site.author}</p>
-    <nav class="footer-nav" aria-label="Enlaces del pie">
-      <a href="/rss.xml">RSS</a>
-      <a href={site.links.github}>GitHub</a>
+    <nav class="footer-nav" aria-label={t(lang, 'footerLinksAria')}>
+      <a href={rssHref}>{t(lang, 'footerRss')}</a>
+      <a href={site.links.github}>{t(lang, 'footerGithub')}</a>
     </nav>
   </div>
 </footer>

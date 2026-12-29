@@ -2,19 +2,26 @@
 import Base from '../../layouts/Base.astro';
 import PostCard from '../../components/PostCard.astro';
 import { getPosts } from '../../lib/posts';
+import { t } from '../../lib/i18n';
+import { pageAlternates } from '../../lib/seo';
 
-const posts = await getPosts();
+const posts = await getPosts('es');
 ---
 
-<Base title="Índice" description="Todos los posts de blog.chewi.dev ordenados por fecha.">
+<Base
+  title={t('es', 'indexTitle')}
+  description={t('es', 'indexDescription')}
+  lang="es"
+  alternates={pageAlternates('/blog/', 'es')}
+>
   <header class="page-head">
-    <h1>Índice</h1>
+    <h1>{t('es', 'indexTitle')}</h1>
   </header>
-  <section class="post-section" aria-label="Posts">
-    <h2 class="visually-hidden">Posts</h2>
+  <section class="post-section" aria-label={t('es', 'sectionPosts')}>
+    <h2 class="visually-hidden">{t('es', 'sectionPosts')}</h2>
     <ul class="post-list">
       {posts.map((post) => (
-        <li><PostCard post={post} /></li>
+        <li><PostCard post={post} lang="es" /></li>
       ))}
     </ul>
   </section>

@@ -309,6 +309,29 @@ button:disabled {
 }
 
 /* Entrada individual */
+.post-translation {
+  margin: 0 0 var(--space-lg);
+  font-size: var(--text-sm);
+}
+
+.post-translation a {
+  display: inline-block;
+  padding: var(--space-2xs) var(--space-sm);
+  border: var(--rule-hair) solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.post-translation a:hover,
+.post-translation a:active {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
 .post-header {
   padding-bottom: var(--space-lg);
   border-bottom: var(--rule-hair) solid var(--color-rule);

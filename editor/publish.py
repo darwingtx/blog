@@ -223,6 +223,13 @@ def validate_raw(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
         value = fields.get(required)
         if not isinstance(value, str) or not value.strip():
             return None, f"falta el campo obligatorio en frontmatter: {required}"
+    lang = fields.get("lang")
+    if lang not in (None, "") and str(lang).strip() not in ("es", "en"):
+        return None, "lang inválido: usa es o en"
+    translation_of = fields.get("translationOf")
+    if translation_of not in (None, ""):
+        if not SLUG_RE.fullmatch(str(translation_of).strip()):
+            return None, "translationOf inválido: usa minúsculas, números y guiones"
     return fields, None
 
 
@@ -237,12 +244,18 @@ def _post_meta(raw: str, slug: str, source: str, mtime: float) -> dict[str, Any]
     title = fields.get("title")
     date = fields.get("date")
     updated = fields.get("updated")
+    lang_value = fields.get("lang")
+    lang = "en" if str(lang_value).strip().lower() == "en" else "es"
+    translation_value = fields.get("translationOf")
+    translation_of = str(translation_value).strip() if translation_value not in (None, "") else ""
     return {
         "slug": slug,
         "title": str(title) if title not in (None, "") else slug,
         "date": str(date) if date not in (None, "") else "",
         "draft": _parse_bool(fields.get("draft")),
         "tags": _parse_tags(fields.get("tags")),
+        "lang": lang,
+        "translationOf": translation_of,
         "source": source,
         "updated": str(updated) if updated not in (None, "") else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(mtime)),
     }
@@ -390,6 +403,17 @@ def is_draft_slug(slug: str) -> bool:
         return bool(fields and _parse_bool(fields.get("draft")))
     except (OSError, ValueError):
         return False
+
+
+def post_lang(path: str) -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            fields, _ = parse_frontmatter(fh.read())
+    except OSError:
+        return "es"
+    if fields and str(fields.get("lang", "")).strip().lower() == "en":
+        return "en"
+    return "es"
 
 
 # ---------------------------------------------------------------------------
@@ -572,8 +596,12 @@ def _run_pipeline(slugs: list[str]) -> None:
             post_file = os.path.join(POSTS_DIR, f"{slug}.md")
             if not os.path.isfile(post_file):
                 continue
-            if not os.path.isfile(os.path.join(build_dir, "blog", slug, "index.html")):
-                raise PublishError(f"la build no contiene blog/{slug}/index.html")
+            if post_lang(post_file) == "en":
+                expected_rel = f"en/blog/{slug}/index.html"
+            else:
+                expected_rel = f"blog/{slug}/index.html"
+            if not os.path.isfile(os.path.join(build_dir, expected_rel)):
+                raise PublishError(f"la build no contiene {expected_rel}")
 
         _switch_current(build_id)
         _prune_builds(build_id)

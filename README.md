@@ -24,6 +24,7 @@ date: 2026-12-29
 tags: ["infraestructura", "ia"]
 draft: false
 lang: "es"
+translationOf: "slug-del-original-en-espanol" # solo en posts en inglés
 cover: "/ruta/opcional.png" # opcional
 ---
 
@@ -33,7 +34,25 @@ Contenido del post en Markdown.
 - `draft: true` excluye el post por completo de la build de producción (y de sus rutas, etiquetas y RSS).
 - `tags` van en minúsculas y sin espacios (usa guiones): `infraestructura`, `ia`, `llms`, `homelab`, `seguridad`.
 - `lang` acepta `"es"` (por defecto) o `"en"`.
+- `translationOf` solo se usa en posts en inglés: es el slug del post original en español. El slug es único dentro de cada idioma.
 - El tiempo de lectura se calcula automáticamente a 200 palabras por minuto.
+
+## Bilingüe: español (por defecto) e inglés
+
+El español es el idioma por defecto y no lleva prefijo. El inglés vive bajo `/en/`. No hay redirecciones automáticas por IP, `Accept-Language` ni cookies: el cambio de idioma es un enlace visible y rastreable en la cabecera (y, en posts traducidos, un enlace destacado arriba del artículo).
+
+| Español | Inglés |
+| --- | --- |
+| `/` | `/en/` |
+| `/blog/` | `/en/blog/` |
+| `/blog/<slug>/` | `/en/blog/<slug>/` |
+| `/about/` | `/en/about/` |
+| `/rss.xml` | `/en/rss.xml` |
+| `/archivo/`, `/404` | — (solo español) |
+
+Las listas son puras por idioma: `/` y `/blog/` solo muestran posts `lang: "es"`; `/en/` y `/en/blog/` solo posts `lang: "en"`. Los posts en inglés se escriben en `src/content/blog/YYYY-MM-DD-<slug>.md` con `lang: "en"` y `translationOf: "<slug-es>"` cuando son traducción de un post en español. Al existir el par, ambas páginas emiten `hreflang` recíprocos (`es`, `en`, `x-default` → español), cada una con su `rel=canonical` propio y enlaces cruzados para leer en el otro idioma.
+
+Cada post también genera SEO y datos estructurados: Open Graph/Twitter con `og:image` PNG, `BlogPosting` + `BreadcrumbList` en JSON-LD, y entradas en el sitemap con `lastmod` (`updated` si existe, si no `date`) y anotaciones `xhtml:link` de `hreflang` que coinciden con el HTML. Los posts con portada SVG usan su PNG de `public/og/` como imagen social.
 
 ## Portadas y color
 
@@ -42,6 +61,7 @@ Las portadas son opcionales. Para añadir una:
 - Usa una imagen de 1200×630 (16:9) en `public/covers/slug.svg` o `public/covers/slug.png`, por ejemplo `public/covers/cluster.svg`.
 - Añade `cover: "/covers/cluster.svg"` al frontmatter del post. Debe empezar por `/` (ruta interna); el esquema rechaza URLs externas.
 - Con `cover` la imagen aparece en la tarjeta del índice, arriba del artículo y como `og:image`/`twitter:image` del post (URL absoluta); sin `cover` se usa `/og.png`.
+- Si la portada es `public/covers/<name>.svg`, el `og:image` usa `public/og/<name>.png` si existe; si no, `/og.png`. `scripts/og-covers.sh`: después de crear una portada SVG nueva, corre el script para generar su PNG de og:image (usa Playwright Chrome; `CHROME_PATH` es sobreescribible).
 
 Todos los colores viven en `src/styles/tokens.css` (nada de colores literales fuera de ese archivo). Tokens principales disponibles:
 
@@ -96,7 +116,7 @@ El sitio publicado sigue siendo 100 % estático (Astro + nginx), pero el contene
 
   Pide la contraseña sin eco y escribe `/data/editor/password.hash` (`scrypt` n=2^14, r=8, p=1, sal aleatoria de 16 bytes). Si aún no existe, `/api/login` responde 503 indicando cómo definirla. La cookie de sesión `blog_sid` es HttpOnly/Secure/SameSite=Lax (30 días) y se firma con HMAC-SHA256 usando `/data/editor/secret.key`. Los secretos viven solo en `data/` en el host, nunca en git.
 
-- **Escribir y publicar**: entra en `/admin/`, pulsa **Nuevo post** (o elige un post del repo, que aparece con el chip **del repo**; al guardarlo se crea una copia en `/data/posts/<slug>.md` que sombrea al original). Rellena título, slug, fecha, descripción, etiquetas, borrador y Markdown. **Guardar** (Ctrl/Cmd+S) hace `PUT /api/post` y lanza la build en segundo plano; **Publicar** hace `POST /api/publish`; **Eliminar** borra la copia del editor (nunca los originales del repo). La barra inferior muestra `Estado:` y `Último despliegue:` y se refresca cada 2 s hasta que la build termina.
+- **Escribir y publicar**: entra en `/admin/`, pulsa **Nuevo post** (o elige un post del repo, que aparece con el chip **del repo**; al guardarlo se crea una copia en `/data/posts/<slug>.md` que sombrea al original). Rellena título, slug, fecha, **Idioma** (`es`/`en`), **Traducción de** (slug del original en español, solo para `en`; sugiere los slugs ES existentes), descripción, etiquetas, borrador y Markdown. La lista muestra un badge `ES`/`EN`. Al guardar se escribe `lang` siempre y `translationOf` solo cuando está presente y el idioma es `en`; la build comprueba `en/blog/<slug>/index.html` para posts en inglés. **Guardar** (Ctrl/Cmd+S) hace `PUT /api/post` y lanza la build en segundo plano; **Publicar** hace `POST /api/publish`; **Eliminar** borra la copia del editor (nunca los originales del repo). La barra inferior muestra `Estado:` y `Último despliegue:` y se refresca cada 2 s hasta que la build termina.
 
 - **Publicación en caliente**: la API (`app-src/editor/server.py`, Python 3 stdlib, solo escucha en `127.0.0.1:8096`) encola la build en un hilo que sincroniza `/data/posts/*.md` sobre `/app/src/content/blog/` (partiendo de la copia limpia del repo en `/srv/repo-blog/`), ejecuta `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` sin `npm install`, copia el resultado a `/data/site/build-<ts>/`, verifica las rutas clave y cambia el symlink `/data/site/current` de forma atómica. nginx usa `root /data/site/current;`, así que la build nueva se sirve al instante sin reiniciar el contenedor. Si la build falla (`state.json` → `error`), la build anterior sigue live. Los borradores se listan en el editor pero Astro los excluye del sitio público.
 
@@ -135,13 +155,14 @@ El script `scripts/publicar.mjs` hace todo el flujo:
 5. Sube la etiqueta `blog-web:1.0.N` en `/opt/homelab/stacks/blog/compose.yml` y ejecuta `docker compose build` y `docker compose up -d` en `/opt/homelab/stacks/blog`.
 6. Hace `curl` a `http://127.0.0.1:8085/` e imprime el estado HTTP.
 
-Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md` y `SPEC-3.md`.
+Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md` y `SPEC-5.md`.
 
 ## Estructura
 
 ```
-├── public/                  favicon.svg, og.png y archivos estáticos
+├── public/                  favicon.svg, og.png, iconos, manifest, og/ y covers/
 ├── scripts/nuevo-post.mjs   generador de posts desde la CLI
+├── scripts/og-covers.sh     rasteriza portadas SVG a PNG 1200x630 en public/og/
 ├── scripts/publicar.mjs     publicar, sincronizar y desplegar en un comando
 ├── editor/                  API del editor privado (Python 3 stdlib)
 │   ├── server.py            HTTP 127.0.0.1:8096, auth, rate limit, rutas /api/*
@@ -152,15 +173,20 @@ Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sin
 ├── SPEC.md                  especificación inicial del blog
 ├── SPEC-2.md                especificación de portadas y color
 ├── SPEC-3.md                especificación del editor privado
+├── SPEC-4.md                especificación de archivo y tema
+├── SPEC-5.md                especificación de SEO, bilingüe y datos estructurados
 ├── src/
-│   ├── components/          Header, Footer, PostCard, Prose, ThemeToggle
+│   ├── components/          Header, Footer, PostCard, PostView, Prose, Tags, ThemeToggle
 │   ├── content/blog/        posts en Markdown
 │   ├── content.config.ts    esquema y colección de blog
-│   ├── data/site.ts         nombre, descripción y enlaces
-│   ├── layouts/Base.astro   HTML base, SEO, tema y barra de progreso
-│   ├── lib/posts.ts         carga, filtrado y utilidades de posts
-│   ├── pages/               rutas: /, /blog/, /blog/[slug]/,
-│   │                        /archivo/, /about/, /404, /rss.xml, /robots.txt
+│   ├── data/site.ts         nombre, descripciones, intros y enlaces
+│   ├── layouts/Base.astro   HTML base, SEO, JSON-LD, tema y barra de progreso
+│   ├── lib/i18n.ts          diccionario tipado es/en y helper t(lang, key)
+│   ├── lib/posts.ts         carga, filtrado por idioma, fechas y og:image
+│   ├── lib/seo.ts           canonical, hreflang, URLs y JSON-LD
+│   ├── pages/               ES: /, /blog/, /blog/[slug]/, /archivo/, /about/, /404,
+│   │                        /rss.xml, /robots.txt; EN: /en/, /en/blog/,
+│   │                        /en/blog/[slug]/, /en/about/, /en/rss.xml
 │   └── styles/global.css    estilos globales y tokens de color
 ├── astro.config.mjs
 ├── Dockerfile
