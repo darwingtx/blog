@@ -17,3 +17,10 @@ Criterios de aceptación:
 - El HTML servido contiene `dataset.theme = stored === 'dark' ? 'dark' : 'light'` y ningún `prefers-color-scheme`.
 - El toggle sigue funcionando y persiste la preferencia; con `localStorage` limpio (y un SO en oscuro) la página
   carga en claro.
+## Fix de despliegue encontrado al verificar
+
+`/data/site/current` conservaba la build de la imagen anterior tras `docker compose up` de una imagen nueva
+(el entrypoint solo copiaba `build-initial` si no había `current`), así que el código nuevo no llegaba al sitio.
+Ahora `server.py` dispara `publish.manager.trigger()` al arrancar (reconstruye con el código de la imagen + los
+posts de `/data/posts` en ~8 s y hace el swap atómico), y `_prune_builds()` deja solo la build actual y 2
+anteriores en `/data/site`.

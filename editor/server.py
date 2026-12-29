@@ -475,6 +475,9 @@ class EditorHTTPServer(ThreadingHTTPServer):
 def main() -> int:
     publish.ensure_state()
     ensure_secret()
+    # Reconstruye en cuanto arranca el contenedor: una imagen nueva (código o
+    # posts del repo) no debe quedar tapada por la build anterior de /data/site.
+    publish.manager.trigger()
     server = EditorHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     sys.stdout.write(f"[editor] API escuchando en http://{LISTEN_HOST}:{LISTEN_PORT}\n")
     sys.stdout.flush()

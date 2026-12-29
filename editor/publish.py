@@ -483,6 +483,25 @@ def _switch_current(build_id: str) -> None:
                 pass
 
 
+def _prune_builds(current_id: str, keep: int = 3) -> None:
+    """Deja la build actual y hasta keep-1 anteriores; borra el resto de /data/site."""
+    try:
+        names = [
+            n
+            for n in os.listdir(SITE_DIR)
+            if n.startswith("build-") and os.path.isdir(os.path.join(SITE_DIR, n))
+        ]
+    except OSError:
+        return
+    current = f"build-{current_id}"
+    others = sorted(
+        (n for n in names if n != current),
+        key=lambda n: (0 if n == "build-initial" else 1, n),
+    )
+    for name in others[: max(0, len(others) - (keep - 1))]:
+        _remove_path(os.path.join(SITE_DIR, name))
+
+
 def _last_error(result: subprocess.CompletedProcess[str]) -> str:
     stderr = (result.stderr or "").strip()
     stdout = (result.stdout or "").strip()
@@ -557,6 +576,7 @@ def _run_pipeline(slugs: list[str]) -> None:
                 raise PublishError(f"la build no contiene blog/{slug}/index.html")
 
         _switch_current(build_id)
+        _prune_builds(build_id)
         finished = iso_now()
         with _state_lock:
             atomic_write_json(
