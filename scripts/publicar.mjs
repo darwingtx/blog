@@ -24,7 +24,12 @@ const ARCHIVOS_COPIA = [
   'README.md',
   'SPEC.md',
   'SPEC-2.md',
+  'SPEC-3.md',
+  'entrypoint.sh',
 ];
+
+// Carpetas que se sincronizan con rsync (además de src/ y public/).
+const CARPETAS_RSYNC = ['admin/', 'editor/'];
 
 const asunto = process.argv[2]?.trim();
 const mensajeCommit = asunto ? `post: ${asunto}` : 'post: actualización del blog';
@@ -105,6 +110,11 @@ function sincronizarAppSrc() {
 
   ejecutar('rsync', ['-a', '--delete', 'src/', join(APP_SRC, 'src/')]);
   ejecutar('rsync', ['-a', '--delete', 'public/', join(APP_SRC, 'public/')]);
+  for (const carpeta of CARPETAS_RSYNC) {
+    if (existsSync(join(root, carpeta))) {
+      ejecutar('rsync', ['-a', '--delete', carpeta, join(APP_SRC, carpeta)]);
+    }
+  }
 
   for (const archivo of ARCHIVOS_COPIA) {
     const origen = join(root, archivo);
