@@ -8,3 +8,7 @@ dist/
 
 # Datos del editor (posts, sitio construido, contraseña): viven solo en el homelab
 .data/
+
+# Bytecode de Python (editor)
+__pycache__/
+*.pyc
