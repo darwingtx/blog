@@ -1,8 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
 import { formatShortDate, getPosts, type Post } from '../lib/posts';
+import { t } from '../lib/i18n';
+import { pageAlternates, postPath } from '../lib/seo';
 
-const posts = await getPosts();
+const posts = await getPosts('es');
 
 // Agrupa por año manteniendo el orden descendente de fechas.
 const byYear = new Map<number, Post[]>();
@@ -15,21 +17,26 @@ for (const post of posts) {
 const years = [...byYear.entries()];
 ---
 
-<Base title="Archivo" description="Archivo cronológico de todos los posts de blog.chewi.dev por año.">
+<Base
+  title={t('es', 'archiveTitle')}
+  description={t('es', 'archiveDescription')}
+  lang="es"
+  alternates={pageAlternates('/archivo/', 'es')}
+>
   <header class="page-head">
-    <h1>Archivo</h1>
-    <p class="lead">Todos los posts agrupados por año.</p>
+    <h1>{t('es', 'archiveTitle')}</h1>
+    <p class="lead">{t('es', 'archiveLead')}</p>
   </header>
 
-  <section class="archive-body" aria-label="Posts por año">
+  <section class="archive-body" aria-label={t('es', 'archiveByYear')}>
     {years.map(([year, yearPosts]) => (
       <section class="archive-year" aria-labelledby={`year-${year}`}>
         <h2 id={`year-${year}`}>{year}</h2>
         <ul class="archive-list">
           {yearPosts.map((post) => (
             <li>
-              <time datetime={post.data.date.toISOString()}>{formatShortDate(post.data.date)}</time>
-              <a href={`/blog/${post.slug}/`}>{post.data.title}</a>
+              <time datetime={post.data.date.toISOString()}>{formatShortDate(post.data.date, 'es')}</time>
+              <a href={postPath(post)}>{post.data.title}</a>
             </li>
           ))}
         </ul>

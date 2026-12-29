@@ -1,10 +1,13 @@
 ---
+import type { Lang } from '../lib/i18n';
+
 interface Props {
   class?: string;
+  lang?: Lang;
 }
-const { class: className = '' } = Astro.props;
+const { class: className = '', lang = 'es' } = Astro.props;
 ---
 
-<div class:list={['prose', className]}>
+<div class:list={['prose', className]} lang={lang}>
   <slot />
 </div>

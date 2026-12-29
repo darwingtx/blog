@@ -2,12 +2,22 @@
 import Base from '../layouts/Base.astro';
 import Prose from '../components/Prose.astro';
 import { site } from '../data/site';
+import { t } from '../lib/i18n';
+import { absoluteUrl, aboutJsonLd, pageAlternates } from '../lib/seo';
+
+const canonical = absoluteUrl('/about/');
 ---
 
-<Base title="Sobre mí" description="Sobre Darwin Castaño: infraestructura, IA, LLMs, ciberseguridad y homelab.">
-  <section class="about-page" aria-label="Sobre mí">
-    <h1>Sobre mí</h1>
-    <Prose>
+<Base
+  title={t('es', 'aboutTitle')}
+  description={t('es', 'aboutDescription')}
+  lang="es"
+  alternates={pageAlternates('/about/', 'es')}
+  jsonLd={aboutJsonLd('es', canonical)}
+>
+  <section class="about-page" aria-label={t('es', 'aboutAria')}>
+    <h1>{t('es', 'aboutTitle')}</h1>
+    <Prose lang="es">
       <p>
         Soy Darwin Castaño, ingeniero de infraestructura y entusiasta de la seguridad. Trabajo con servidores,
         contenedores, redes y automatización, y me gusta entender cómo funcionan las cosas por dentro antes de
@@ -16,10 +26,9 @@ import { site } from '../data/site';
       </p>
       <p>
         Este blog es mi cuaderno público: escribo sobre lo que aprendo construyendo, rompiendo y reparando
-        sistemas. Puedes encontrarme en <a href={site.links.main}>chewi.dev</a>, en GitHub como
-        <a href={site.links.github}>@darwingtx</a>, en
-        <a href={site.links.linkedin}>LinkedIn</a> o escribirme a
-        <a href={`mailto:${site.links.email}`}>{site.links.email}</a>.
+        sistemas. Puedes encontrarme en <a href={site.links.main}>chewi.dev</a>, en GitHub como <a
+        href={site.links.github}>@darwingtx</a>, en <a href={site.links.linkedin}>LinkedIn</a> o escribirme a <a
+        href={`mailto:${site.links.email}`}>{site.links.email}</a>.
       </p>
     </Prose>
   </section>

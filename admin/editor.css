@@ -235,6 +235,16 @@ main {
   font-style: italic;
 }
 
+.chip-lang {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .workspace {
   padding: 1.25rem;
   min-width: 0;
@@ -287,6 +297,7 @@ main {
 input[type="text"],
 input[type="password"],
 input[type="date"],
+select,
 textarea {
   width: 100%;
   font: inherit;
@@ -305,6 +316,7 @@ input[type="checkbox"] {
 }
 
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--focus);

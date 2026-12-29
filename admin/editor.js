@@ -17,6 +17,9 @@
   const titleInput = $('f-title');
   const slugInput = $('f-slug');
   const dateInput = $('f-date');
+  const langInput = $('f-lang');
+  const translationOfInput = $('f-translationof');
+  const translationOfList = $('translationof-list');
   const descriptionInput = $('f-description');
   const tagsInput = $('f-tags');
   const draftInput = $('f-draft');
@@ -32,7 +35,7 @@
     posts: [],
     currentSlug: null,
     currentSource: null,
-    extraLines: ['lang: "es"'],
+    extraLines: [],
     slugTouched: false,
     dirty: false,
     pollTimer: null,
@@ -95,6 +98,26 @@
     const isRepo = state.currentSource === 'repo';
     deleteBtn.disabled = !state.currentSlug || isRepo;
     deleteBtn.title = isRepo ? 'Los posts del repo se editan como copia en el editor' : '';
+  }
+
+  function syncTranslationField() {
+    const isEn = langInput.value === 'en';
+    translationOfInput.disabled = !isEn;
+    if (!isEn) {
+      translationOfInput.value = '';
+    }
+  }
+
+  function renderTranslationOptions() {
+    if (!translationOfList) return;
+    translationOfList.textContent = '';
+    for (const post of state.posts) {
+      if ((post.lang || 'es') !== 'es') continue;
+      const option = document.createElement('option');
+      option.value = post.slug;
+      option.label = post.title || post.slug;
+      translationOfList.appendChild(option);
+    }
   }
 
   function showLogin(message) {
@@ -211,7 +234,15 @@
       }
       const key = match[1];
       const value = match[2] || '';
-      if (key === 'title' || key === 'description' || key === 'date' || key === 'tags' || key === 'draft') {
+      if (
+        key === 'title' ||
+        key === 'description' ||
+        key === 'date' ||
+        key === 'tags' ||
+        key === 'draft' ||
+        key === 'lang' ||
+        key === 'translationOf'
+      ) {
         fields[key] = value;
       } else {
         extraLines.push(line);
@@ -223,6 +254,8 @@
       date: parseScalar(fields.date).slice(0, 10),
       tags: parseTagsValue(fields.tags),
       draft: /^(true|yes|1|on)$/i.test(parseScalar(fields.draft)),
+      lang: parseScalar(fields.lang).toLowerCase() === 'en' ? 'en' : 'es',
+      translationOf: parseScalar(fields.translationOf || ''),
       extraLines,
       body: parts.body.replace(/^\n/, ''),
     };
@@ -236,6 +269,8 @@
       .split(',')
       .map(normalizeTag)
       .filter(Boolean);
+    const lang = langInput.value === 'en' ? 'en' : 'es';
+    const translationOf = lang === 'en' ? translationOfInput.value.trim() : '';
     const lines = [
       '---',
       `title: ${JSON.stringify(title)}`,
@@ -243,7 +278,11 @@
       `date: ${date}`,
       `tags: ${JSON.stringify(tags)}`,
       `draft: ${draftInput.checked ? 'true' : 'false'}`,
+      `lang: ${JSON.stringify(lang)}`,
     ];
+    if (lang === 'en' && translationOf) {
+      lines.push(`translationOf: ${translationOf}`);
+    }
     for (const extra of state.extraLines) {
       lines.push(extra);
     }
@@ -255,6 +294,7 @@
 
   function renderPostList() {
     postList.textContent = '';
+    renderTranslationOptions();
     if (!state.posts.length) {
       const empty = document.createElement('li');
       empty.className = 'post-meta';
@@ -282,6 +322,11 @@
       const dateSpan = document.createElement('span');
       dateSpan.textContent = post.date || 'sin fecha';
       meta.appendChild(dateSpan);
+
+      const langChip = document.createElement('span');
+      langChip.className = 'chip chip-lang';
+      langChip.textContent = post.lang === 'en' ? 'EN' : 'ES';
+      meta.appendChild(langChip);
 
       if (post.draft) {
         const draftChip = document.createElement('span');
@@ -340,6 +385,9 @@
     titleInput.value = parsed.title;
     slugInput.value = slug;
     dateInput.value = parsed.date || todayISO();
+    langInput.value = parsed.lang;
+    translationOfInput.value = parsed.translationOf || '';
+    syncTranslationField();
     descriptionInput.value = parsed.description;
     tagsInput.value = parsed.tags.join(', ');
     draftInput.checked = parsed.draft;
@@ -356,11 +404,14 @@
     }
     state.currentSlug = null;
     state.currentSource = null;
-    state.extraLines = ['lang: "es"'];
+    state.extraLines = [];
     state.slugTouched = false;
     titleInput.value = '';
     slugInput.value = '';
     dateInput.value = todayISO();
+    langInput.value = 'es';
+    translationOfInput.value = '';
+    syncTranslationField();
     descriptionInput.value = '';
     tagsInput.value = '';
     draftInput.checked = false;
@@ -530,6 +581,13 @@
       descriptionInput.focus();
       return;
     }
+    const lang = langInput.value === 'en' ? 'en' : 'es';
+    const translationOf = lang === 'en' ? translationOfInput.value.trim() : '';
+    if (translationOf && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(translationOf)) {
+      setMessage('Traducción de: usa un slug válido en minúsculas, números y guiones.', true);
+      translationOfInput.focus();
+      return;
+    }
 
     const raw = buildRaw();
     const previousBuild = state.lastStatus ? state.lastStatus.build : null;
@@ -629,6 +687,11 @@
     setDirty(true);
   });
   dateInput.addEventListener('input', () => setDirty(true));
+  langInput.addEventListener('change', () => {
+    syncTranslationField();
+    setDirty(true);
+  });
+  translationOfInput.addEventListener('input', () => setDirty(true));
   descriptionInput.addEventListener('input', () => setDirty(true));
   tagsInput.addEventListener('input', () => setDirty(true));
   draftInput.addEventListener('change', () => setDirty(true));
