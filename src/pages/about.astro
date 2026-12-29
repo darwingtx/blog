@@ -1,0 +1,26 @@
+---
+import Base from '../layouts/Base.astro';
+import Prose from '../components/Prose.astro';
+import { site } from '../data/site';
+---
+
+<Base title="Sobre mí" description="Sobre Darwin Castaño: infraestructura, IA, LLMs, ciberseguridad y homelab.">
+  <section class="about-page" aria-label="Sobre mí">
+    <h1>Sobre mí</h1>
+    <Prose>
+      <p>
+        Soy Darwin Castaño, ingeniero de infraestructura y entusiasta de la seguridad. Trabajo con servidores,
+        contenedores, redes y automatización, y me gusta entender cómo funcionan las cosas por dentro antes de
+        adoptarlas. En mi tiempo libre mantengo un homelab donde pruebo modelos de lenguaje en hardware común,
+        despliegues self-hosted y herramientas de observabilidad.
+      </p>
+      <p>
+        Este blog es mi cuaderno público: escribo sobre lo que aprendo construyendo, rompiendo y reparando
+        sistemas. Puedes encontrarme en <a href={site.links.main}>chewi.dev</a>, en GitHub como
+        <a href={site.links.github}>@darwingtx</a>, en
+        <a href={site.links.linkedin}>LinkedIn</a> o escribirme a
+        <a href={`mailto:${site.links.email}`}>{site.links.email}</a>.
+      </p>
+    </Prose>
+  </section>
+</Base>

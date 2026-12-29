@@ -1,0 +1,22 @@
+import { defineCollection } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+
+// Colección de posts: archivos Markdown en src/content/blog con nombre YYYY-MM-DD-slug.md.
+const blog = defineCollection({
+  loader: glob({ base: './src/content/blog', pattern: '**/*.md' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string().max(200),
+    date: z.coerce.date(),
+    updated: z.coerce.date().optional(),
+    tags: z.array(z.string()).default([]),
+    draft: z.boolean().default(false),
+    lang: z.enum(['es', 'en']).default('es'),
+    cover: z.string().optional(),
+    // Se calcula en src/lib/posts.ts a partir del cuerpo (200 palabras por minuto).
+    readingTime: z.number().optional(),
+  }),
+});
+
+export const collections = { blog };

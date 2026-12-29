@@ -1,0 +1,1071 @@
+[0m
+> build · deepseek-v4.1-flash:1214
+[0m→ [0mRead SPEC.md 
+[0m$ [0mls -la /home/chewi/build/blog && git status --short && git log --oneline -5
+total 40
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 .
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 ..
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 .git
+-rw-rw-r-- 1 chewi chewi 10189 Dec 29 06:17 SPEC.md
+drwxrwxr-x 2 chewi chewi  4096 Dec 29 06:17 public
+-rw-rw-r-- 1 chewi chewi    67 Dec 29 06:17 run.log
+drwxrwxr-x 2 chewi chewi  4096 Dec 29 06:17 scripts
+drwxrwxr-x 8 chewi chewi  4096 Dec 29 06:17 src
+?? SPEC.md
+?? run.log
+fatal: your current branch 'master' does not have any commits yet
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mfind src public scripts -maxdepth 4 -type f -print -exec sh -c 'echo "--- $1"; head -50 "$1"' _ {} \; ; cat run.log
+[0m
+> build · deepseek-v4.1-flash:1214
+[0m→ [0mRead SPEC.md 
+[0m$ [0mls -la /home/chewi/build/blog && git status --short && git log --oneline -5
+total 40
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 .
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 ..
+drwxrwxr-x 6 chewi chewi  4096 Dec 29 06:17 .git
+-rw-rw-r-- 1 chewi chewi 10189 Dec 29 06:17 SPEC.md
+drwxrwxr-x 2 chewi chewi  4096 Dec 29 06:17 public
+-rw-rw-r-- 1 chewi chewi    67 Dec 29 06:17 run.log
+drwxrwxr-x 2 chewi chewi  4096 Dec 29 06:17 scripts
+drwxrwxr-x 8 chewi chewi  4096 Dec 29 06:17 src
+?? SPEC.md
+?? run.log
+fatal: your current branch 'master' does not have any commits yet
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mls -la /home/chewi/build/portfolio; cat /home/chewi/build/portfolio/Dockerfile; echo '---NGINX---'; cat /home/chewi/build/portfolio/nginx.conf; echo '---PKG---'; cat /home/chewi/build/portfolio/package.json; echo '---CONFIG---'; cat /home/chewi/build/portfolio/astro.config.mjs; echo '---THEME---'; grep -R "localStorage\|data-theme" -n /home/chewi/build/portfolio/src | head -30
+total 196
+drwxrwxr-x 5 chewi chewi   4096 Nov 25 00:10 .
+drwxrwxr-x 6 chewi chewi   4096 Dec 29 06:17 ..
+-rw-rw-r-- 1 chewi chewi     65 Nov  6 04:46 .dockerignore
+drwxrwxr-x 7 chewi chewi   4096 Dec 29 06:16 .git
+-rw-rw-r-- 1 chewi chewi     48 Nov  6 04:46 .gitignore
+-rw-rw-r-- 1 chewi chewi    523 Nov 24 23:42 Dockerfile
+-rw-rw-r-- 1 chewi chewi   1823 Nov  6 04:46 README.md
+-rw-rw-r-- 1 chewi chewi    702 Nov 24 23:42 astro.config.mjs
+-rw-rw-r-- 1 chewi chewi    635 Nov 25 00:10 nginx.conf
+-rw-rw-r-- 1 chewi chewi 144658 Nov 24 23:42 package-lock.json
+-rw-rw-r-- 1 chewi chewi    430 Nov 24 23:42 package.json
+drwxrwxr-x 2 chewi chewi   4096 Nov 25 00:11 public
+drwxrwxr-x 8 chewi chewi   4096 Nov  6 04:46 src
+-rw-rw-r-- 1 chewi chewi    109 Nov  6 04:46 tsconfig.json
+# 1) Build: genera el sitio estático en /app/dist
+FROM node:22-alpine AS build
+WORKDIR /app
+# Dominio canónico (canonical, hreflang, og:url). Sin valor usa el default de astro.config.mjs.
+ARG SITE_URL
+ENV SITE_URL=$SITE_URL
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# 2) Runtime: nginx sirve solo los archivos estáticos (imagen final pequeña, sin Node)
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
+---NGINX---
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_types text/css application/javascript application/xml text/plain image/svg+xml font/woff2;
+
+  # Archivos con hash de Astro: no cambian nunca, caché de un año.
+  # ^~ evita que la regla de extensiones de abajo (7 días) gane para las fuentes de /_astro/.
+  location ^~ /_astro/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+  location ~* \.(webp|png|pdf|woff2)$ {
+    add_header Cache-Control "public, max-age=604800";
+  }
+  location / {
+    try_files $uri $uri/ =404;
+  }
+}
+---PKG---
+{
+  "name": "darwin-portfolio",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@fontsource/bangers": "^5.3.0",
+    "@fontsource/comic-neue": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.4",
+    "astro": "^7.4.5",
+    "gsap": "^3.15.0",
+    "tailwindcss": "^4.3.4"
+  }
+}
+---CONFIG---
+import { defineConfig } from 'astro/config';
+import tailwindcss from '@tailwindcss/vite';
+
+// Dominio canónico (canonical, hreflang, og:url, sitemap). SITE_URL lo puede sobrescribir en build.
+const site = process.env.SITE_URL || 'https://chewi.dev';
+
+export default defineConfig({
+  site,
+  // CSS pequeño (~6 KB gzip): incrustado en el HTML para no bloquear el primer pintado.
+  build: { inlineStylesheets: 'always' },
+  i18n: { locales: ['es', 'en'], defaultLocale: 'es' }, // español en /, inglés en /en/
+  // Dominio fijo de ngrok: Vite bloquea los Host desconocidos en dev y preview.
+  server: { allowedHosts: ['patient-kit-safely.ngrok-free.app'] },
+  vite: { plugins: [tailwindcss()] },
+});
+---THEME---
+/home/chewi/build/portfolio/src/layouts/Layout.astro:46:        localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+/home/chewi/build/portfolio/src/styles/global.css:3:/* `dark:` responde al tema elegido (data-theme en <html>), no solo al del sistema */
+/home/chewi/build/portfolio/src/styles/global.css:4:@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/home/chewi/build/portfolio/src/styles/global.css:29:[data-theme='dark'] {
+/home/chewi/build/portfolio/src/components/Nav.astro:18:      <button type="button" data-theme-toggle aria-label={ui.themeLabel} title={ui.themeLabel} class="grid size-9 place-items-center border-2 border-ink transition-colors hover:bg-ink hover:text-paper">
+/home/chewi/build/portfolio/src/components/Nav.astro:32:  // Tema elegido por el usuario, guardado en localStorage (el valor inicial lo pone Layout.astro).
+/home/chewi/build/portfolio/src/components/Nav.astro:34:  document.querySelector<HTMLButtonElement>('[data-theme-toggle]')?.addEventListener('click', (e) => {
+/home/chewi/build/portfolio/src/components/Nav.astro:39:      localStorage.setItem('theme', next);
+[0m$ [0mnode -v; npm -v; ls /home/chewi/build/portfolio/src/layouts 2>/dev/null; find /home/chewi/build/portfolio/src -maxdepth 2 -type f | head -30
+v26.10.0
+11.19.1
+Layout.astro
+/home/chewi/build/portfolio/src/layouts/Layout.astro
+/home/chewi/build/portfolio/src/styles/global.css
+/home/chewi/build/portfolio/src/pages/index.astro
+/home/chewi/build/portfolio/src/pages/robots.txt.ts
+/home/chewi/build/portfolio/src/pages/sitemap.xml.ts
+/home/chewi/build/portfolio/src/scripts/animations.ts
+/home/chewi/build/portfolio/src/data/profile.ts
+/home/chewi/build/portfolio/src/components/Hero.astro
+/home/chewi/build/portfolio/src/components/SpiderWeb.astro
+/home/chewi/build/portfolio/src/components/Projects.astro
+/home/chewi/build/portfolio/src/components/SoftSkills.astro
+/home/chewi/build/portfolio/src/components/Nav.astro
+/home/chewi/build/portfolio/src/components/About.astro
+/home/chewi/build/portfolio/src/components/SectionTitle.astro
+/home/chewi/build/portfolio/src/components/Skills.astro
+/home/chewi/build/portfolio/src/components/Contact.astro
+/home/chewi/build/portfolio/src/components/BrandIcon.astro
+/home/chewi/build/portfolio/src/components/Experience.astro
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mfind src public scripts -maxdepth 4 -print; sed -n '1,100p' /home/chewi/build/portfolio/src/layouts/Layout.astro; sed -n '1,70p' /home/chewi/build/portfolio/src/styles/global.css; cat /home/chewi/build/portfolio/public/favicon.svg 2>/dev/null | head -20
+src
+src/layouts
+src/styles
+src/pages
+src/pages/blog
+src/content
+src/content/blog
+src/data
+src/components
+public
+scripts
+---
+// Fuentes servidas desde el propio sitio: sin conexiones a Google y sin saltos al cargar.
+import '@fontsource/bangers/latin-400.css';
+import '@fontsource/comic-neue/latin-400.css';
+import '@fontsource/comic-neue/latin-700.css';
+import bangersUrl from '@fontsource/bangers/files/bangers-latin-400-normal.woff2?url';
+import '../styles/global.css';
+import { getContent, getLang } from '../data/profile';
+
+const lang = getLang(Astro.currentLocale);
+const { meta, profile, ui } = getContent(lang);
+const title = meta.title;
+const description = meta.description;
+const site = Astro.site ?? Astro.url;
+const canonical = Astro.url.href;
+const ogImage = new URL('/og.png', site).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  url: canonical,
+  inLanguage: lang,
+  mainEntity: {
+    '@type': 'Person',
+    name: profile.name,
+    alternateName: profile.fullName,
+    jobTitle: profile.role,
+    image: new URL(profile.avatar, site).href,
+    email: `mailto:${profile.email}`,
+    address: { '@type': 'PostalAddress', addressLocality: 'Medellín', addressCountry: 'CO' },
+    worksFor: { '@type': 'Organization', name: 'Calenardhon' },
+    alumniOf: { '@type': 'CollegeOrUniversity', name: 'Politécnico Colombiano Jaime Isaza Cadavid' },
+    knowsAbout: profile.interests,
+    knowsLanguage: ['es', 'en'],
+    sameAs: [profile.github, profile.linkedin],
+  },
+};
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Antes de pintar: tema guardado o el del sistema, para que no parpadee -->
+    <script is:inline>
+      document.documentElement.dataset.theme =
+        localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="es" href={new URL('/', site)} />
+    <link rel="alternate" hreflang="en" href={new URL('/en/', site)} />
+    <link rel="alternate" hreflang="x-default" href={new URL('/', site)} />
+
+    <!-- Open Graph / Twitter -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content="Darwin Castaño" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content={meta.locale} />
+    <meta property="og:locale:alternate" content={lang === 'es' ? 'en_US' : 'es_CO'} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <meta name="theme-color" content="#f8f5ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0e13" media="(prefers-color-scheme: dark)" />
+    <!-- Datos estructurados: Google entiende quién es la persona del portafolio -->
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href={bangersUrl} />
+  </head>
+  <body class="overflow-x-hidden">
+    <a href="#main" class="sr-only bg-yellow px-4 py-2 font-display text-xl tracking-wide text-coal focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]">{ui.skip}</a>
+    <slot />
+    <script>
+      import '../scripts/animations';
+    </script>
+  </body>
+</html>
+@import 'tailwindcss';
+
+/* `dark:` responde al tema elegido (data-theme en <html>), no solo al del sistema */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Tema claro del multiverso arácnido: papel de cómic, tinta negra y rojo araña.
+   Rosa y cian solo aparecen como "impresión fuera de registro"; amarillo, en etiquetas. */
+@theme {
+  --color-paper: #f8f5ef;
+  --color-ink: #111111;
+  --color-muted: #45413c; /* texto secundario, ~9.5:1 sobre paper */
+  --color-line: #ddd6ca;
+  --color-card: #ffffff; /* superficies: tarjetas y chips */
+  --color-coal: #111111; /* tinta fija para texto sobre amarillo, cian, rosa o blanco */
+  --color-red: #d0101a; /* 5.1:1 sobre paper: válido también para texto */
+  --color-pink: #ff2e88;
+  --color-cyan: #00d1ea;
+  --color-violet: #7b2cff;
+  --color-yellow: #ffe14d;
+
+  --font-display: 'Bangers', system-ui, sans-serif;
+  --font-sans: 'Comic Neue', system-ui, sans-serif;
+  --font-label: 'Bangers', Impact, sans-serif;
+  --font-hand: 'Bangers', Impact, sans-serif;
+}
+
+/* Tema oscuro: noche de Brooklyn, tinta crema y rojo más encendido. Mismos nombres de token,
+   así todas las utilidades cambian solas. */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #0e0e13;
+  --color-ink: #f3efe6;
+  --color-muted: #c4beb4; /* ~10:1 */
+  --color-line: #2c2a33;
+  --color-card: #17171e;
+  --color-red: #ff4757; /* 5.3:1 sobre card */
+}
+
+/* Cambio de tema: el nuevo se revela en círculo desde el botón (ver Nav.astro) */
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+@layer base {
+  html { scroll-behavior: smooth; scrollbar-color: var(--color-ink) var(--color-paper); }
+  body { @apply bg-paper text-ink font-sans antialiased; font-size: 1.125rem; line-height: 1.7; }
+  ::selection { background: var(--color-yellow); color: var(--color-coal); }
+  :focus-visible { outline: 3px solid var(--color-red); outline-offset: 4px; }
+  a { text-underline-offset: 4px; }
+
+  .font-label { letter-spacing: 0.08em; }
+  .font-hand { letter-spacing: 0.03em; rotate: -1.2deg; }
+}
+
+@utility halftone {
+  background-image: radial-gradient(currentColor 1.2px, transparent 1.4px);
+  background-size: 9px 9px;
+}
+
+/* Impresión fuera de registro, fija: el sello del multiverso sin parpadeos */
+@utility misprint {
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--color-pink) 70%, transparent), -2px -1px 0 color-mix(in srgb, var(--color-cyan) 70%, transparent);
+}
+
+/* Viñeta de cómic: borde de tinta y sombra plana */
+@utility comic-panel {
+  border: 2px solid var(--color-ink);
+  box-shadow: 6px 6px 0 var(--color-ink);
+  /* Al pulsar, la viñeta se "imprime" contra la página */
+  &:active { translate: 4px 4px !important; box-shadow: 2px 2px 0 var(--color-ink); }
+}
+[0m⚙ [0mexecute {"code":"const r = await tools.context7[\"resolve-library-id\"]({ libraryName: \"Astro\", query: \"Astro content collections glob loader defineCollection content.config.ts and RSS/sitemap integration in Astro 7\" });\nreturn r;"} 
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mcat /home/chewi/build/portfolio/.dockerignore /home/chewi/build/portfolio/.gitignore /home/chewi/build/portfolio/tsconfig.json; ls -la /home/chewi/build/portfolio/public
+node_modules
+dist
+.astro
+.git
+docs
+*.md
+Dockerfile
+.dockerignore
+node_modules/
+dist/
+.astro/
+.env
+docs/
+SPEC*.md
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*"],
+  "exclude": ["dist"]
+}
+total 256
+drwxrwxr-x 2 chewi chewi   4096 Nov 25 00:11 .
+drwxrwxr-x 5 chewi chewi   4096 Nov 25 00:10 ..
+-rw-rw-r-- 1 chewi chewi  20567 Nov  6 04:46 apple-touch-icon.png
+-rw-rw-r-- 1 chewi chewi  39480 Nov 25 00:10 avatar-2026.webp
+-rw-rw-r-- 1 chewi chewi  40420 Nov  6 04:46 cv-darwin-castano.pdf
+-rw-rw-r-- 1 chewi chewi   4967 Nov  6 04:46 favicon.png
+-rw-rw-r-- 1 chewi chewi   2808 Nov  6 04:46 logo.webp
+-rw-rw-r-- 1 chewi chewi 109733 Nov  6 04:46 og.png
+-rw-rw-r-- 1 chewi chewi  20996 Nov 24 23:42 spray-can.webp
+[0m⚙ [0mexecute {"code":"const [a,b,c] = await Promise.allSettled([\n tools.context7[\"query-docs\"]({libraryId:\"/withastro/docs\", query:\"Astro content collections content.config.ts defineCollection glob loader schema z import and getCollection render entry id\"}),\n tools.context7[\"query-docs\"]({libraryId:\"/withastro/docs\", query:\"@astrojs/sitemap integration install config and @astrojs/rss feed endpoint\"}),\n tools.context7[\"query-docs\"]({libraryId:\"/withastro/docs\", query:\"Astro 7 upgrade breaking changes static build output\"})\n]);\nreturn {a,b,c};"} 
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mcommand -v convert || true; command -v magick || true; command -v rsvg-convert || true; python3 -c "import PIL; print('PIL ok')" 2>/dev/null || true; npm view @astrojs/sitemap version; npm view @astrojs/rss version; npm view astro@7.4.5 version
+PIL ok
+3.7.8
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+4.0.20
+7.4.5
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite package.json
+Created file successfully: package.json
+[0m← [0mWrite astro.config.mjs
+Created file successfully: astro.config.mjs
+[0m← [0mWrite tsconfig.json
+Created file successfully: tsconfig.json
+[0m← [0mWrite .dockerignore
+Created file successfully: .dockerignore
+[0m← [0mWrite Dockerfile
+Created file successfully: Dockerfile
+[0m← [0mWrite .gitignore
+Created file successfully: .gitignore
+Next I’ll scaffold the Astro configuration files (package.json, astro.config.mjs, tsconfig.json, Docker/nginx and ignores) so I can install dependencies and build the blog locally.
+[0m← [0mWrite nginx.conf
+Created file successfully: nginx.conf
+[0m← [0mWrite src/data/site.ts
+Created file successfully: src/data/site.ts
+[0m← [0mWrite src/content.config.ts
+Created file successfully: src/content.config.ts
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mnpm install astro@^7.4.5 @astrojs/sitemap @astrojs/rss
+added 203 packages, and audited 204 packages in 1m
+
+79 packages are looking for funding
+  run `npm fund` for details
+
+5 vulnerabilities (3 moderate, 2 high)
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite src/content/blog/2026-12-22-homelab-deployment-astro.md
+Created file successfully: src/content/blog/2026-12-22-homelab-deployment-astro.md
+[0m← [0mWrite src/content/blog/2026-12-20-llama-cpp-cluster-bajo-costo.md
+Created file successfully: src/content/blog/2026-12-20-llama-cpp-cluster-bajo-costo.md
+[0m← [0mWrite src/content/blog/2026-12-18-borrador.md
+Created file successfully: src/content/blog/2026-12-18-borrador.md
+[0m← [0mWrite src/content/blog/2026-12-26-agentes-de-ia-en-produccion.md
+Created file successfully: src/content/blog/2026-12-26-agentes-de-ia-en-produccion.md
+> build · deepseek-v4.1-flash:1214
+[0m← [0mEdit src/content/blog/2026-12-22-homelab-deployment-astro.md
+Index: src/content/blog/2026-12-22-homelab-deployment-astro.md
+===================================================================
+--- src/content/blog/2026-12-22-homelab-deployment-astro.md
++++ src/content/blog/2026-12-22-homelab-deployment-astro.md
+@@ -25,9 +25,9 @@
+ También tiene una contraparte: dependo de un tercero y debo cuidar los tokens del túnel como si fueran contraseñas. Los guardo fuera del repositorio y los monto como secretos de Docker.
+ 
+ ## Del git push al contenedor
+ 
+-El flujo de despliegue es deliberadamente simple. Escribo, hago commit y empujo a GitHub. En el servidor, un pequeño cron revisa el repositorio cada pocos minutos; si hay cambios, ejecuta `git pull --ff-only` y reconstruye la imagen. Para no tirar el sitio mientras compila, el build ocurre en una etapa separada y el contenedor nuevo Arranca cuando la imagen está lista.
++El flujo de despliegue es deliberadamente simple. Escribo, hago commit y empujo a GitHub. En el servidor, un pequeño cron revisa el repositorio cada pocos minutos; si hay cambios, ejecuta `git pull --ff-only` y reconstruye la imagen. Para no tirar el sitio mientras compila, el build ocurre en una etapa separada y el contenedor nuevo arranca cuando la imagen está lista.
+ 
+ Así se ve la parte esencial del `Dockerfile`:
+ 
+ ```dockerfile
+
+[0m$ [0mfor f in src/content/blog/*.md; do echo "$f: $(sed '1,/^---$/d; 1,/^---$/d' "$f" | wc -w)"; done
+src/content/blog/2026-12-18-borrador.md: 0
+src/content/blog/2026-12-20-llama-cpp-cluster-bajo-costo.md: 0
+src/content/blog/2026-12-22-homelab-deployment-astro.md: 0
+src/content/blog/2026-12-26-agentes-de-ia-en-produccion.md: 0
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mfor f in src/content/blog/*.md; do n=$(awk 'BEGIN{c=0} /^---$/{c++; next} c>=2{print}' "$f" | wc -w); echo "$f: $n words"; done
+src/content/blog/2026-12-18-borrador.md: 70 words
+src/content/blog/2026-12-20-llama-cpp-cluster-bajo-costo.md: 720 words
+src/content/blog/2026-12-22-homelab-deployment-astro.md: 657 words
+src/content/blog/2026-12-26-agentes-de-ia-en-produccion.md: 701 words
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite src/styles/global.css
+Created file successfully: src/styles/global.css
+[0m← [0mWrite src/lib/posts.ts
+Created file successfully: src/lib/posts.ts
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite src/components/Header.astro
+Created file successfully: src/components/Header.astro
+[0m← [0mWrite src/components/Prose.astro
+Created file successfully: src/components/Prose.astro
+[0m← [0mWrite src/components/PostCard.astro
+Created file successfully: src/components/PostCard.astro
+[0m← [0mWrite src/layouts/Base.astro
+Created file successfully: src/layouts/Base.astro
+[0m← [0mWrite src/components/Footer.astro
+Created file successfully: src/components/Footer.astro
+[0m← [0mWrite src/components/ThemeToggle.astro
+Created file successfully: src/components/ThemeToggle.astro
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite src/pages/index.astro
+Created file successfully: src/pages/index.astro
+[0m← [0mWrite src/pages/blog/index.astro
+Created file successfully: src/pages/blog/index.astro
+[0m← [0mWrite src/pages/blog/[slug].astro
+Created file successfully: src/pages/blog/[slug].astro
+[0m← [0mWrite src/pages/about.astro
+Created file successfully: src/pages/about.astro
+[0m← [0mWrite src/pages/archivo.astro
+Created file successfully: src/pages/archivo.astro
+[0m← [0mEdit src/lib/posts.ts
+Index: src/lib/posts.ts
+===================================================================
+--- src/lib/posts.ts
++++ src/lib/posts.ts
+@@ -9,9 +9,9 @@
+ function calculateReadingTime(body: string): number {
+   const text = body
+     .replace(/```[\s\S]*?```/g, ' ')
+     .replace(/`[^`]*`/g, ' ')
+-    .replace(/[#>*_\-[\]()!]/g, ' ')
++    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+     .replace(/\s+/g, ' ')
+     .trim();
+   const words = text ? text.split(' ').length : 0;
+   return Math.max(1, Math.ceil(words / 200));
+
+[0m← [0mWrite src/pages/404.astro
+Created file successfully: src/pages/404.astro
+[0m← [0mWrite src/pages/robots.txt.ts
+Created file successfully: src/pages/robots.txt.ts
+[0m← [0mWrite src/pages/rss.xml.ts
+Created file successfully: src/pages/rss.xml.ts
+> build · deepseek-v4.1-flash:1214
+[0m← [0mWrite src/pages/tags/[tag].astro
+Created file successfully: src/pages/tags/[tag].astro
+[0m← [0mWrite public/favicon.svg
+Created file successfully: public/favicon.svg
+[0m← [0mWrite scripts/nuevo-post.mjs
+Created file successfully: scripts/nuevo-post.mjs
+[0m← [0mWrite README.md
+Created file successfully: README.md
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mpython3 - <<'PY'
+from PIL import Image, ImageDraw, ImageFont
+W, H = 1200, 630
+paper = (248, 245, 239)
+ink = (17, 17, 17)
+muted = (69, 65, 60)
+line = (221, 214, 202)
+red = (208, 16, 26)
+yellow = (255, 225, 77)
+
+img = Image.new('RGB', (W, H), paper)
+d = ImageDraw.Draw(img)
+
+# Marco minimalista y acento rojo
+d.rectangle([48, 48, W-48, H-48], outline=line, width=2)
+d.rectangle([48, 48, 60, H-48], fill=red)
+
+def font(path, size):
+    try:
+        return ImageFont.truetype(path, size)
+    except Exception:
+        return ImageFont.load_default()
+
+bold = font('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 92)
+medium = font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 34)
+small = font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 26)
+
+# Título con subrayado amarillo tipo marcador
+titulo = 'blog.chewi.dev'
+x, y = 112, 200
+bbox = d.textbbox((x, y), titulo, font=bold)
+d.rectangle([x-6, bbox[3]-8, bbox[2]+6, bbox[3]+14], fill=yellow)
+d.text((x, y), titulo, font=bold, fill=ink)
+
+d.text((116, 350), 'Darwin Castaño', font=medium, fill=ink)
+d.text((116, 405), 'Infraestructura · IA · LLMs · Seguridad', font=small, fill=muted)
+d.text((116, 510), 'https://blog.chewi.dev', font=small, fill=red)
+
+img.save('public/og.png', optimize=True)
+print('ok')
+PY
+chmod +x scripts/nuevo-post.mjs
+ls -lh public/og.png
+ok
+-rw-rw-r-- 1 chewi chewi 30K Dec 29 06:20 public/og.png
+[0m$ [0mnpm run build
+> blog-chewi@0.1.0 build
+> astro build
+
+06:20:54 [content] Syncing content
+06:20:54 [content] Synced content
+06:20:54 [types] Generated 1.73s
+06:20:54 [build] output: "static"
+06:20:54 [build] mode: "static"
+06:20:54 [build] directory: /home/chewi/build/blog/dist/
+06:20:54 [build] Collecting build info...
+06:20:54 [build] ✓ Completed in 1.80s.
+06:20:54 [build] Building static entrypoints...
+06:20:55 [vite] ✓ built in 436ms
+06:20:55 [vite] ✓ built in 33ms
+06:20:55 [build] Rearranging server assets...
+
+ generating static routes 
+06:20:55   ├─ /404.html (+18ms) 
+06:20:55   ├─ /about/index.html (+5ms) 
+06:20:55   ├─ /archivo/index.html (+9ms) 
+06:20:55   ├─ /blog/agentes-de-ia-en-produccion/index.html (+7ms) 
+06:20:55   ├─ /blog/homelab-deployment-astro/index.html (+4ms) 
+06:20:55   ├─ /blog/llama-cpp-cluster-bajo-costo/index.html (+4ms) 
+06:20:55   ├─ /blog/index.html (+6ms) 
+06:20:55   ├─ /robots.txt (+4ms) 
+06:20:55   ├─ /rss.xml (+60ms) 
+06:20:55   ├─ /tags/homelab/index.html (+5ms) 
+06:20:55   ├─ /tags/ia/index.html (+4ms) 
+06:20:55   ├─ /tags/infraestructura/index.html (+4ms) 
+06:20:55   ├─ /tags/llms/index.html (+3ms) 
+06:20:55   ├─ /tags/seguridad/index.html (+2ms) 
+06:20:55   ├─ /index.html (+8ms) 
+06:20:55 ✓ Completed in 199ms.
+
+06:20:55 [build] ✓ Completed in 798ms.
+06:20:55 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+06:20:55 [build] 13 page(s) built in 2.62s
+06:20:55 [build] Complete!
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mfind dist -type f | sort; echo "--- draft grep ---"; grep -Ril "borrador\|draft" dist || true; echo "--- blog.chewi.dev in index ---"; grep -o 'blog.chewi.dev' dist/index.html | sort | uniq -c; echo "--- external resources ---"; grep -RhoE '<(script|link|img)[^>]+(src|href)="[^"]+"' dist --include='*.html' | sort -u; echo "--- robots ---"; cat dist/robots.txt; echo "--- sitemap index ---"; cat dist/sitemap-index.xml; echo; echo "--- rss head ---"; head -c 1200 dist/rss.xml; echo; echo "--- title/canonical ---"; grep -oE '<title>[^<]*</title>|<link rel="canonical"[^>]*>|<html[^>]*>' dist/index.html dist/blog/llama-cpp-cluster-bajo-costo/index.html dist/tags/ia/index.html dist/about/index.html
+dist/404.html
+dist/about/index.html
+dist/archivo/index.html
+dist/blog/agentes-de-ia-en-produccion/index.html
+dist/blog/homelab-deployment-astro/index.html
+dist/blog/index.html
+dist/blog/llama-cpp-cluster-bajo-costo/index.html
+dist/favicon.svg
+dist/index.html
+dist/og.png
+dist/robots.txt
+dist/rss.xml
+dist/sitemap-0.xml
+dist/sitemap-index.xml
+dist/tags/homelab/index.html
+dist/tags/ia/index.html
+dist/tags/infraestructura/index.html
+dist/tags/llms/index.html
+dist/tags/seguridad/index.html
+--- draft grep ---
+--- blog.chewi.dev in index ---
+     11 blog.chewi.dev
+--- external resources ---
+<link rel="alternate" type="application/rss+xml" title="blog.chewi.dev" href="/rss.xml"
+<link rel="canonical" href="https://blog.chewi.dev/"
+<link rel="canonical" href="https://blog.chewi.dev/404/"
+<link rel="canonical" href="https://blog.chewi.dev/about/"
+<link rel="canonical" href="https://blog.chewi.dev/archivo/"
+<link rel="canonical" href="https://blog.chewi.dev/blog/"
+<link rel="canonical" href="https://blog.chewi.dev/blog/agentes-de-ia-en-produccion/"
+<link rel="canonical" href="https://blog.chewi.dev/blog/homelab-deployment-astro/"
+<link rel="canonical" href="https://blog.chewi.dev/blog/llama-cpp-cluster-bajo-costo/"
+<link rel="canonical" href="https://blog.chewi.dev/tags/homelab/"
+<link rel="canonical" href="https://blog.chewi.dev/tags/ia/"
+<link rel="canonical" href="https://blog.chewi.dev/tags/infraestructura/"
+<link rel="canonical" href="https://blog.chewi.dev/tags/llms/"
+<link rel="canonical" href="https://blog.chewi.dev/tags/seguridad/"
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"
+--- robots ---
+User-agent: *
+Allow: /
+
+Sitemap: https://blog.chewi.dev/sitemap-index.xml
+--- sitemap index ---
+<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://blog.chewi.dev/sitemap-0.xml</loc></sitemap></sitemapindex>
+--- rss head ---
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>blog.chewi.dev</title><description>Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab.</description><link>https://blog.chewi.dev/</link><language>es-CO</language><item><title>Agentes de IA en producción: lo que se rompe</title><link>https://blog.chewi.dev/blog/agentes-de-ia-en-produccion/</link><guid isPermaLink="true">https://blog.chewi.dev/blog/agentes-de-ia-en-produccion/</guid><description>Lecciones sobre agentes de IA en producción: herramientas no idempotentes, bucles, costos, seguridad y observabilidad antes de prometer autonomía.</description><pubDate>Sat, 26 Dec 2026 00:00:00 GMT</pubDate><category>ia</category><category>llms</category><category>infraestructura</category></item><item><title>Cómo sirvo chewi.dev desde mi homelab</title><link>https://blog.chewi.dev/blog/homelab-deployment-astro/</link><guid isPermaLink="true">https://blog.chewi.dev/blog/homelab-deployment-astro/</guid><description>Docker, nginx, Cloudflare Tunnel y un flujo simple de git push para mantener chewi.dev y este blog en línea sin abrir puertos en casa.</description><pubDa
+--- title/canonical ---
+dist/index.html:<html lang="es" data-theme="light">
+dist/index.html:<title>blog.chewi.dev — Darwin Castaño</title>
+dist/index.html:<link rel="canonical" href="https://blog.chewi.dev/">
+dist/blog/llama-cpp-cluster-bajo-costo/index.html:<html lang="es" data-theme="light">
+dist/blog/llama-cpp-cluster-bajo-costo/index.html:<title>Servir LLMs en clústeres de bajo costo con llama.cpp y prima.cpp · blog.chewi.dev</title>
+dist/blog/llama-cpp-cluster-bajo-costo/index.html:<link rel="canonical" href="https://blog.chewi.dev/blog/llama-cpp-cluster-bajo-costo/">
+dist/tags/ia/index.html:<html lang="es" data-theme="light">
+dist/tags/ia/index.html:<title>Etiqueta: ia · blog.chewi.dev</title>
+dist/tags/ia/index.html:<link rel="canonical" href="https://blog.chewi.dev/tags/ia/">
+dist/about/index.html:<html lang="es" data-theme="light">
+dist/about/index.html:<title>Sobre mí · blog.chewi.dev</title>
+dist/about/index.html:<link rel="canonical" href="https://blog.chewi.dev/about/">
+[0m$ [0mpython3 - <<'PY'
+from pathlib import Path
+from html.parser import HTMLParser
+import re
+
+class Check(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.h1=0; self.ext=[]; self.links=[]
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        if tag=='h1': self.h1+=1
+        if tag in ('script','link','img'):
+            u=a.get('src') or a.get('href')
+            if u: self.links.append((tag,u))
+            if u and (u.startswith('http://') or u.startswith('https://') or u.startswith('//')):
+                self.ext.append((tag,u))
+        if tag=='a' and (a.get('href','').startswith(('http://','https://'))):
+            pass
+
+for p in sorted(Path('dist').rglob('*.html')):
+    s=p.read_text()
+    c=Check(); c.feed(s)
+    ext=[x for x in c.ext if tag_ok(x)] if False else c.ext
+    # permit og:image meta not parsed here; check actual resource tags
+    print(f"{p}: h1={c.h1}, bytes={len(s.encode())}, resource_external={c.ext}")
+    if c.h1 != 1: print("  !! h1 count")
+    # date format in post
+    if p.parts[1]=='blog' and len(p.parts)>3:
+        m=re.search(r'<time datetime="[^"]+">([^<]+)</time>', s)
+        print("  date:", m.group(1) if m else None)
+PY
+echo "--- css/js sizes ---"; grep -oE '<style>[^<]*</style>' dist/index.html | wc -c; grep -oE '<script[^>]*>' dist/index.html; grep -oE '<script[^>]*>[^<]*</script>' dist/blog/llama-cpp-cluster-bajo-costo/index.html | wc -c; echo "--- markdown output snippet ---"; grep -oE '<pre[^>]*>.*?</pre>' dist/blog/llama-cpp-cluster-bajo-costo/index.html | head -c 400; echo; grep -oE '<blockquote>.*?</blockquote>' dist/blog/llama-cpp-cluster-bajo-costo/index.html | head -c 300
+dist/404.html: h1=1, bytes=11438, resource_external=[('link', 'https://blog.chewi.dev/404/')]
+dist/about/index.html: h1=1, bytes=12099, resource_external=[('link', 'https://blog.chewi.dev/about/')]
+dist/archivo/index.html: h1=1, bytes=11982, resource_external=[('link', 'https://blog.chewi.dev/archivo/')]
+dist/blog/agentes-de-ia-en-produccion/index.html: h1=1, bytes=17749, resource_external=[('link', 'https://blog.chewi.dev/blog/agentes-de-ia-en-produccion/')]
+  date: 26 de diciembre de 2026
+dist/blog/homelab-deployment-astro/index.html: h1=1, bytes=18571, resource_external=[('link', 'https://blog.chewi.dev/blog/homelab-deployment-astro/')]
+  date: 22 de diciembre de 2026
+dist/blog/index.html: h1=1, bytes=13230, resource_external=[('link', 'https://blog.chewi.dev/blog/')]
+dist/blog/llama-cpp-cluster-bajo-costo/index.html: h1=1, bytes=18116, resource_external=[('link', 'https://blog.chewi.dev/blog/llama-cpp-cluster-bajo-costo/')]
+  date: 20 de diciembre de 2026
+dist/index.html: h1=1, bytes=13664, resource_external=[('link', 'https://blog.chewi.dev/')]
+dist/tags/homelab/index.html: h1=1, bytes=12051, resource_external=[('link', 'https://blog.chewi.dev/tags/homelab/')]
+dist/tags/ia/index.html: h1=1, bytes=12664, resource_external=[('link', 'https://blog.chewi.dev/tags/ia/')]
+dist/tags/infraestructura/index.html: h1=1, bytes=13435, resource_external=[('link', 'https://blog.chewi.dev/tags/infraestructura/')]
+dist/tags/llms/index.html: h1=1, bytes=12682, resource_external=[('link', 'https://blog.chewi.dev/tags/llms/')]
+dist/tags/seguridad/index.html: h1=1, bytes=12069, resource_external=[('link', 'https://blog.chewi.dev/tags/seguridad/')]
+--- css/js sizes ---
+0
+<script>
+<script>
+0
+--- markdown output snippet ---
+[0m$ [0mnode scripts/nuevo-post.mjs "Mi título de prueba" && ls src/content/blog/*mi-titulo-de-prueba.md && head -12 src/content/blog/*mi-titulo-de-prueba.md; echo "--- second run should fail ---"; node scripts/nuevo-post.mjs "Mi título de prueba"; echo "exit=$?"; rm -f src/content/blog/*mi-titulo-de-prueba.md; echo "--- without title ---"; node scripts/nuevo-post.mjs; echo "exit=$?"
+/home/chewi/build/blog/src/content/blog/2026-12-29-mi-titulo-de-prueba.md
+src/content/blog/2026-12-29-mi-titulo-de-prueba.md
+---
+title: "Mi título de prueba"
+description: "Escribe aquí una descripción de hasta 200 caracteres."
+date: 2026-12-29
+tags: []
+draft: true
+lang: "es"
+---
+
+Empieza a escribir aquí.
+--- second run should fail ---
+El archivo ya existe: /home/chewi/build/blog/src/content/blog/2026-12-29-mi-titulo-de-prueba.md
+exit=1
+--- without title ---
+Uso: node scripts/nuevo-post.mjs "Mi título"
+exit=1
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mpython3 - <<'PY'
+from pathlib import Path
+s=Path('dist/index.html').read_text()
+print(s[:3000])
+print('\n--- POST TAIL ---\n')
+p=Path('dist/blog/llama-cpp-cluster-bajo-costo/index.html').read_text()
+print(p[p.find('<article'):p.find('</article>')+10][:5000])
+PY
+<!DOCTYPE html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><!-- Antes de pintar: tema guardado o el del sistema, para que no parpadee --><script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script><title>blog.chewi.dev — Darwin Castaño</title><meta name="description" content="Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab."><link rel="canonical" href="https://blog.chewi.dev/"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="blog.chewi.dev" href="/rss.xml"><meta property="og:type" content="website"><meta property="og:site_name" content="blog.chewi.dev"><meta property="og:locale" content="es_CO"><meta property="og:title" content="blog.chewi.dev — Darwin Castaño"><meta property="og:description" content="Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab."><meta property="og:url" content="https://blog.chewi.dev/"><meta property="og:image" content="https://blog.chewi.dev/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="blog.chewi.dev — Darwin Castaño"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="blog.chewi.dev — Darwin Castaño"><meta name="twitter:description" content="Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab."><meta name="twitter:image" content="https://blog.chewi.dev/og.png"><meta name="theme-color" content="#f8f5ef" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e0e13" media="(prefers-color-scheme: dark)"><style>:root{color-scheme:light;--paper:#f8f5ef;--ink:#111;--muted:#45413c;--line:#ddd6ca;--card:#fff;--red:#d0101a;--yellow:#ffe14d;--cyan:#00d1ea;--pink:#ff2e88;--coal:#111;--measure:720px;--gutter:clamp(1.25rem, 5vw, 2.5rem);--font-sans:ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;--font-mono:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}[data-theme=dark]{color-scheme:dark;--paper:#0e0e13;--ink:#f3efe6;--muted:#c4beb4;--line:#2c2a33;--card:#17171e;--red:#ff4757}*,:before,:after{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{background:var(--paper);color:var(--ink);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;text-rendering:optimizelegibility;margin:0;font-size:1.125rem;line-height:1.7}img,svg,video{max-width:100%;height:auto}::selection{background:var(--yellow);color:var(--coal)}:focus-visible{outline:2px solid var(--red);outline-offset:3px;border-radius:2p
+
+--- POST TAIL ---
+
+<article class="post"><header class="post-header"><h1>Servir LLMs en clústeres de bajo costo con llama.cpp y prima.cpp</h1><p class="post-meta"><time datetime="2026-12-20T00:00:00.000Z">20 de diciembre de 2026</time><span aria-hidden="true">·</span><span>4 min de lectura</span></p><ul class="tags" aria-label="Etiquetas"><li><a href="/tags/llms/">llms</a></li><li><a href="/tags/ia/">ia</a></li><li><a href="/tags/infraestructura/">infraestructura</a></li></ul></header><div class="prose"><p>La conversación sobre modelos de lenguaje suele empezar con una pregunta equivocada: qué GPU hace falta. Durante meses estuve dando vueltas a la misma idea desde otro ángulo: si tengo varias máquinas modestas conectadas en casa, ¿por qué no repartir el modelo entre ellas en lugar de comprar una tarjeta que cuesta más que todo el laboratorio?</p>
+<p>Ese es el origen de mi fork de <code>llama.cpp</code> y de <code>prima.cpp</code>, una capa pequeña para coordinar inferencia distribuida entre nodos con memoria muy distinta. No es magia ni un reemplazo de vLLM para cargas masivas; es una herramienta práctica para servir modelos abiertos en hardware que ya está encendido.</p>
+<h2 id="el-problema-real-memoria-no-solo-cómputo">El problema real: memoria, no solo cómputo</h2>
+<p>Un modelo de 70 mil millones de parámetros en cuantización Q4 necesita alrededor de 40 GB solo para los pesos. En una máquina con 32 GB de RAM y una GPU de 12 GB no cabe. Pero si divido las capas entre dos o tres nodos, la suma de memoria sí alcanza. El cuello de botella se mueve entonces a la red y a la latencia de sincronización.</p>
+<p><code>prima.cpp</code> se encarga de tres cosas concretas: descubrir nodos, asignar rangos de capas según la memoria disponible y mantener un búfer de tokens para que la generación no se detenga en cada salto. La primera versión era un script de shell glorificado. La segunda ya usa sockets TCP con un protocolo binario mínimo y un heartbeats cada dos segundos.</p>
+<h2 id="qué-hay-en-el-clúster">Qué hay en el clúster</h2>
+<p>No hay nada exótico. Tres máquinas:</p>
+<ul>
+<li>Un servidor pequeño con un Ryzen de ocho núcleos, 64 GB de RAM y una RTX 3060 de 12 GB.</li>
+<li>Una mini PC con 32 GB de RAM y gráficos integrados, que aporta memoria y algo de cómputo.</li>
+<li>Un nodo antiguo con 16 GB de RAM que uso como coordinador y para tareas auxiliares.</li>
+</ul>
+<p>La regla que aprendí es que la memoria heterogénea importa más que la velocidad bruta. Al principio repartía las capas de forma uniforme y el nodo más lento frenaba a todos. Ahora el planificador mide tokens por segundo en un pequeño benchmark de arranque y asigna más capas a quien responde mejor, dejando al resto como apoyo.</p>
+<h2 id="cómo-se-usa">Cómo se usa</h2>
+<p>La configuración vive en un archivo YAML y el arranque es aburrido a propósito:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">prima-server</span><span style="color:#79B8FF"> --model</span><span style="color:#9ECBFF"> qwen2.5-32b-q4_k_m.gguf</span><span style="color:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#79B8FF">  --nodes</span><span style="color:#9ECBFF"> nodes.yaml</span><span style="color:#79B8FF"> --port</span><span style="color:#79B8FF"> 8080</span><span style="color:#79B8FF"> --ctx</span><span style="color:#79B8FF"> 8192</span></span></code></pre>
+<p><code>llama.cpp</code> sigue haciendo el trabajo de siempre: tokenización, KV cache y kernels. Mi fork agrega el reparto de capas y una API compatible con OpenAI para que los clientes no se enteren de que hay varias máquinas detrás. El endpoint <code>/v1/chat/completions</code> funciona con streaming normal y con el formato de herramientas.</p>
+<p>En un modelo de 32B con Q4_K_M obtengo entre 8 y 12 tokens por segundo en generación sostenida, con picos de 15 en prompts cortos. No compite con una H100, pero para uso personal, pruebas de agentes y resúmenes de documentos es suficiente. La latencia del primer token suele quedar entre 900 ms y 1,8 s según el largo del contexto.</p>
+<h2 id="lo-que-no-funciona-y-lo-que-aprendí">Lo que no funciona y lo que aprendí</h2>
+<p>Hay límites que conviene decir en voz alta. La red importa muchísimo: cuando pasé de Wi-Fi a Ethernet, el tiempo por token bajó casi a la mitad. También descubrí que el KV cache crece rápido con contextos largos, así que limito el contexto a 8K por defecto y dejo que cada cliente pida menos si no lo necesita.</p>
+<p>Otra lección fue operativa. Al principio reiniciaba todo el clúster cuando un nodo se caía. Ahora el coordinador detecta la ausencia, reduce el reparto y responde con un error claro si no hay capacidad suficiente. Prefiero un mensaje honesto a una generación corrupta.</p>
+<blockquote>
+<p>La inferencia distribuida en hardware casero no resuelve la escala. Resuelve la pregunta de si necesitas alquilar algo cada v
+> build · deepseek-v4.1-flash:1214
+[0m⚙ [0mexecute {"code":"const r = await tools.context7[\"query-docs\"]({libraryId:\"/withastro/docs\", query:\"Astro 7 Sätteri markdown processor syntax highlighting disable syntaxHighlight config code blocks\"}); return r;"} 
+> build · deepseek-v4.1-flash:1214
+[0m← [0mEdit astro.config.mjs
+Index: astro.config.mjs
+===================================================================
+--- astro.config.mjs
++++ astro.config.mjs
+@@ -8,6 +8,8 @@
+   site,
+   output: 'static',
+   // CSS pequeño: se incrusta en el HTML para no bloquear el primer pintado.
+   build: { inlineStylesheets: 'always' },
++  // Bloques de código planos, sin resaltado arcoíris.
++  markdown: { syntaxHighlight: false },
+   integrations: [sitemap()],
+ });
+
+[0m$ [0mnpm run build && echo "--- sitemap urls ---" && grep -oE '<loc>[^<]+' dist/sitemap-0.xml && echo "--- rss items ---" && grep -oE '<item>' dist/rss.xml | wc -l && echo "--- code block ---" && python3 - <<'PY'
+from pathlib import Path
+p=Path('dist/blog/llama-cpp-cluster-bajo-costo/index.html').read_text()
+i=p.find('<pre')
+print(p[i:i+600])
+PY
+> blog-chewi@0.1.0 build
+> astro build
+
+06:21:16 [content] Syncing content
+06:21:16 [content] Astro config changed
+06:21:16 [content] Clearing content store
+06:21:16 [content] Synced content
+06:21:16 [types] Generated 1.32s
+06:21:16 [build] output: "static"
+06:21:16 [build] mode: "static"
+06:21:16 [build] directory: /home/chewi/build/blog/dist/
+06:21:16 [build] Collecting build info...
+06:21:16 [build] ✓ Completed in 1.39s.
+06:21:16 [build] Building static entrypoints...
+06:21:16 [vite] ✓ built in 570ms
+06:21:16 [vite] ✓ built in 38ms
+06:21:16 [build] Rearranging server assets...
+
+ generating static routes 
+06:21:17   ├─ /404.html (+40ms) 
+06:21:17   ├─ /about/index.html (+6ms) 
+06:21:17   ├─ /archivo/index.html (+8ms) 
+06:21:17   ├─ /blog/agentes-de-ia-en-produccion/index.html (+8ms) 
+06:21:17   ├─ /blog/homelab-deployment-astro/index.html (+4ms) 
+06:21:17   ├─ /blog/llama-cpp-cluster-bajo-costo/index.html (+4ms) 
+06:21:17   ├─ /blog/index.html (+7ms) 
+06:21:17   ├─ /robots.txt (+4ms) 
+06:21:17   ├─ /rss.xml (+50ms) 
+06:21:17   ├─ /tags/homelab/index.html (+4ms) 
+06:21:17   ├─ /tags/ia/index.html (+3ms) 
+06:21:17   ├─ /tags/infraestructura/index.html (+3ms) 
+06:21:17   ├─ /tags/llms/index.html (+3ms) 
+06:21:17   ├─ /tags/seguridad/index.html (+2ms) 
+06:21:17   ├─ /index.html (+8ms) 
+06:21:17 ✓ Completed in 206ms.
+
+06:21:17 [build] ✓ Completed in 922ms.
+06:21:17 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+06:21:17 [build] 13 page(s) built in 2.33s
+06:21:17 [build] Complete!
+--- sitemap urls ---
+<loc>https://blog.chewi.dev/
+<loc>https://blog.chewi.dev/about/
+<loc>https://blog.chewi.dev/archivo/
+<loc>https://blog.chewi.dev/blog/
+<loc>https://blog.chewi.dev/blog/agentes-de-ia-en-produccion/
+<loc>https://blog.chewi.dev/blog/homelab-deployment-astro/
+<loc>https://blog.chewi.dev/blog/llama-cpp-cluster-bajo-costo/
+<loc>https://blog.chewi.dev/tags/homelab/
+<loc>https://blog.chewi.dev/tags/ia/
+<loc>https://blog.chewi.dev/tags/infraestructura/
+<loc>https://blog.chewi.dev/tags/llms/
+<loc>https://blog.chewi.dev/tags/seguridad/
+--- rss items ---
+3
+--- code block ---
+<pre><code class="language-bash">prima-server --model qwen2.5-32b-q4_k_m.gguf \
+  --nodes nodes.yaml --port 8080 --ctx 8192
+</code></pre>
+<p><code>llama.cpp</code> sigue haciendo el trabajo de siempre: tokenización, KV cache y kernels. Mi fork agrega el reparto de capas y una API compatible con OpenAI para que los clientes no se enteren de que hay varias máquinas detrás. El endpoint <code>/v1/chat/completions</code> funciona con streaming normal y con el formato de herramientas.</p>
+<p>En un modelo de 32B con Q4_K_M obtengo entre 8 y 12 tokens por segundo en generación sostenida, con picos de
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mgrep -R "Google\|fonts.googleapis\|cdnjs\|unpkg\|jsdelivr" -n dist src || echo "sin CDN/fuentes externas"; echo "--- archivo ---"; grep -oE '<h2[^>]*>[0-9]{4}</h2>|<time[^>]*>[^<]*</time>' dist/archivo/index.html; echo "--- home order ---"; grep -oE '<h2><a href="/blog/[^"]+">[^<]+' dist/index.html; echo "--- 404 ---"; grep -oE '<h1>[^<]+' dist/404.html; echo "--- about links ---"; grep -oE 'href="(https://chewi.dev|https://github.com/darwingtx|https://linkedin.com/in/darwincastao|mailto:dc162005@gmail.com)"' dist/about/index.html
+sin CDN/fuentes externas
+--- archivo ---
+<h2 id="year-2026">2026</h2>
+<time datetime="2026-12-26T00:00:00.000Z">26 de dic de 2026</time>
+<time datetime="2026-12-22T00:00:00.000Z">22 de dic de 2026</time>
+<time datetime="2026-12-20T00:00:00.000Z">20 de dic de 2026</time>
+--- home order ---
+<h2><a href="/blog/agentes-de-ia-en-produccion/">Agentes de IA en producción: lo que se rompe
+<h2><a href="/blog/homelab-deployment-astro/">Cómo sirvo chewi.dev desde mi homelab
+<h2><a href="/blog/llama-cpp-cluster-bajo-costo/">Servir LLMs en clústeres de bajo costo con llama.cpp y prima.cpp
+--- 404 ---
+<h1>Página no encontrada
+--- about links ---
+href="https://chewi.dev"
+href="https://chewi.dev"
+href="https://github.com/darwingtx"
+href="https://linkedin.com/in/darwincastao"
+href="mailto:dc162005@gmail.com"
+href="https://github.com/darwingtx"
+[0m$ [0mpython3 - <<'PY'
+from pathlib import Path
+import re
+
+def lum(h):
+    h=h.lstrip('#'); r,g,b=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+    def f(c): return c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4
+    return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)
+def ratio(a,b):
+    l1,l2=sorted([lum(a),lum(b)], reverse=True)
+    return (l1+0.05)/(l2+0.05)
+pairs=[('ink/paper light','#111111','#f8f5ef'),('muted/paper light','#45413c','#f8f5ef'),('red/paper light','#d0101a','#f8f5ef'),('ink/paper dark','#f3efe6','#0e0e13'),('muted/paper dark','#c4beb4','#0e0e13'),('red/paper dark','#ff4757','#0e0e13'),('muted/card dark','#c4beb4','#17171e')]
+for n,a,b in pairs: print(f"{n}: {ratio(a,b):.2f}:1")
+
+print('\n--- page sizes ---')
+maxsize=0
+for p in sorted(Path('dist').rglob('*.html')):
+    s=p.read_text(); maxsize=max(maxsize,len(s.encode()))
+    styles=sum(len(x) for x in re.findall(r'<style[^>]*>(.*?)</style>',s,re.S))
+    scripts=sum(len(x) for x in re.findall(r'<script[^>]*>(.*?)</script>',s,re.S))
+    print(f"{p}: total={len(s.encode())}B css={styles}B js={scripts}B scripts={len(re.findall(r'<script[^>]*>',s))} ext_css={len(re.findall(r'<link[^>]+stylesheet',s))} ext_js={len(re.findall(r'<script[^>]+src=',s))}")
+print('max total', maxsize)
+
+print('\n--- post images / lazy ---')
+for p in sorted(Path('dist').rglob('*.html')):
+    s=p.read_text()
+    for m in re.findall(r'<img[^>]*>', s):
+        print(p, m)
+
+print('\n--- set:html / dangerously ---')
+for p in Path('src').rglob('*'):
+    if p.is_file():
+        t=p.read_text(errors='ignore')
+        if 'set:html' in t or 'dangerouslySetInnerHTML' in t: print('FOUND', p)
+print('done')
+PY
+echo "--- tool availability ---"; command -v chromium || command -v chromium-browser || command -v google-chrome || command -v firefox || true
+echo "--- git status ---"; git status --short
+echo "--- package ---"; cat package.json
+echo "--- og dimensions ---"; python3 -c "from PIL import Image; im=Image.open('public/og.png'); print(im.size, im.format)"
+ink/paper light: 17.35:1
+muted/paper light: 9.30:1
+red/paper light: 5.12:1
+ink/paper dark: 16.78:1
+muted/paper dark: 10.42:1
+red/paper dark: 5.77:1
+muted/card dark: 9.66:1
+
+--- page sizes ---
+dist/404.html: total=11438B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/about/index.html: total=12099B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/archivo/index.html: total=11982B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/blog/agentes-de-ia-en-produccion/index.html: total=17749B css=7548B js=1278B scripts=3 ext_css=0 ext_js=0
+dist/blog/homelab-deployment-astro/index.html: total=17503B css=7548B js=1278B scripts=3 ext_css=0 ext_js=0
+dist/blog/index.html: total=13230B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/blog/llama-cpp-cluster-bajo-costo/index.html: total=17606B css=7548B js=1278B scripts=3 ext_css=0 ext_js=0
+dist/index.html: total=13664B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/tags/homelab/index.html: total=12051B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/tags/ia/index.html: total=12664B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/tags/infraestructura/index.html: total=13435B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/tags/llms/index.html: total=12682B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+dist/tags/seguridad/index.html: total=12069B css=7548B js=766B scripts=2 ext_css=0 ext_js=0
+max total 17749
+
+--- post images / lazy ---
+
+--- set:html / dangerously ---
+done
+--- tool availability ---
+--- git status ---
+?? .dockerignore
+?? .gitignore
+?? Dockerfile
+?? README.md
+?? SPEC.md
+?? astro.config.mjs
+?? nginx.conf
+?? package-lock.json
+?? package.json
+?? public/
+?? run.log
+?? scripts/
+?? src/
+?? tsconfig.json
+--- package ---
+{
+  "name": "blog-chewi",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "nuevo-post": "node scripts/nuevo-post.mjs"
+  },
+  "dependencies": {
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
+    "astro": "^7.5.4"
+  }
+}
+--- og dimensions ---
+(1200, 630) PNG
+> build · deepseek-v4.1-flash:1214
+[0m$ [0mnpm pkg set 'dependencies.astro=^7.4.5' && npm install && npm run build && echo "--- final check ---" && grep -n '"astro"' package.json && grep -n '"astro"' package-lock.json | head -3 && find src/content/blog -type f -maxdepth 1 | sort && test ! -e dist/blog/borrador && echo "draft absent OK" && grep -q 'blog.chewi.dev' dist/index.html && echo "domain OK" && grep -q 'localStorage.getItem' dist/index.html && echo "theme script OK" && grep -q 'data-theme' dist/index.html && echo "data-theme OK" && ls dist/index.html dist/blog/*/index.html dist/tags/*/index.html dist/archivo/index.html dist/about/index.html dist/rss.xml dist/sitemap-index.xml dist/robots.txt >/dev/null && echo "all required outputs OK"
+up to date, audited 204 packages in 3s
+
+79 packages are looking for funding
+  run `npm fund` for details
+
+5 vulnerabilities (3 moderate, 2 high)
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> blog-chewi@0.1.0 build
+> astro build
+
+06:21:38 [content] Syncing content
+06:21:38 [content] Synced content
+06:21:38 [types] Generated 1.33s
+06:21:38 [build] output: "static"
+06:21:38 [build] mode: "static"
+06:21:38 [build] directory: /home/chewi/build/blog/dist/
+06:21:38 [build] Collecting build info...
+06:21:38 [build] ✓ Completed in 1.46s.
+06:21:38 [build] Building static entrypoints...
+06:21:39 [vite] ✓ built in 495ms
+06:21:39 [vite] ✓ built in 33ms
+06:21:39 [build] Rearranging server assets...
+
+ generating static routes 
+06:21:39   ├─ /404.html (+39ms) 
+06:21:39   ├─ /about/index.html (+5ms) 
+06:21:39   ├─ /archivo/index.html (+8ms) 
+06:21:39   ├─ /blog/agentes-de-ia-en-produccion/index.html (+10ms) 
+06:21:39   ├─ /blog/homelab-deployment-astro/index.html (+5ms) 
+06:21:39   ├─ /blog/llama-cpp-cluster-bajo-costo/index.html (+4ms) 
+06:21:39   ├─ /blog/index.html (+8ms) 
+06:21:39   ├─ /robots.txt (+6ms) 
+06:21:39   ├─ /rss.xml (+57ms) 
+06:21:39   ├─ /tags/homelab/index.html (+6ms) 
+06:21:39   ├─ /tags/ia/index.html (+5ms) 
+06:21:39   ├─ /tags/infraestructura/index.html (+4ms) 
+06:21:39   ├─ /tags/llms/index.html (+3ms) 
+06:21:39   ├─ /tags/seguridad/index.html (+3ms) 
+06:21:39   ├─ /index.html (+11ms) 
+06:21:39 ✓ Completed in 219ms.
+
+06:21:39 [build] ✓ Completed in 876ms.
+06:21:39 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+06:21:39 [build] 13 page(s) built in 2.36s
+06:21:39 [build] Complete!
+--- final check ---
+13:    "astro": "astro",
+19:    "astro": "^7.4.5"
+13:        "astro": "^7.4.5"
+1832:        "astro": "bin/astro.mjs"
+src/content/blog/2026-12-18-borrador.md
+src/content/blog/2026-12-20-llama-cpp-cluster-bajo-costo.md
+src/content/blog/2026-12-22-homelab-deployment-astro.md
+src/content/blog/2026-12-26-agentes-de-ia-en-produccion.md
+draft absent OK
+domain OK
+theme script OK
+data-theme OK
+all required outputs OK
+> build · deepseek-v4.1-flash:1214
+Implemented the blog per `SPEC.md` and verified locally with `npm install` and `npm run build`.
+
+What’s included:
+- Astro 7 + TypeScript static site with `@astrojs/sitemap` and `@astrojs/rss`
+- All required routes: home, `/blog/`, `/blog/[slug]/`, `/tags/[tag]/`, `/archivo/`, `/about/`, `/404`, `/rss.xml`, `/robots.txt`, sitemap
+- `src/content.config.ts` collection schema, draft filtering in production, slug derivation, and 200 wpm reading time
+- 3 Spanish demo posts (~650–720 words each) plus 1 excluded draft post
+- Design system tokens, light/dark themes, inline head theme script, accessible header/footer, skip link, focus styles, reading progress bar, reduced-motion support, and no external fonts/CDN requests
+- `scripts/nuevo-post.mjs` tested for creation, slugging, and overwrite refusal
+- Spanish `README.md`
+- `Dockerfile`, adapted `nginx.conf`, `.dockerignore`, `.gitignore`
+- `public/favicon.svg` and generated 1200×630 `public/og.png`
+
+Verified:
+- `npm run build` completes with zero warnings/errors and 13 static pages
+- Draft is absent from `dist/`
+- All required output files exist
+- `blog.chewi.dev` canonical/OG metadata present
+- Theme script in head and `data-theme` applied
+- No external stylesheets, scripts, fonts, or CDN references
+- Max page size ~17.8 KB; inline JS ~1.3 KB max
+- Contrast ratios checked: body text ≥ 16.7:1, muted ≥ 9.3:1, red accent ≥ 5.1:1
+- Code blocks render plain without rainbow syntax highlighting
+
+No deployment or push was performed.

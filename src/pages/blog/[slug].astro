@@ -1,0 +1,82 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Prose from '../../components/Prose.astro';
+import { formatDate, getPosts, type Post } from '../../lib/posts';
+
+interface Props {
+  post: Post;
+}
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const posts = await getPosts();
+const index = posts.findIndex((item) => item.slug === post.slug);
+const newer = index > 0 ? posts[index - 1] : null;
+const older = index < posts.length - 1 ? posts[index + 1] : null;
+---
+
+<Base
+  title={post.data.title}
+  description={post.data.description}
+  lang={post.data.lang}
+  isArticle
+  image={post.data.cover}
+>
+  <article class="post">
+    <header class="post-header">
+      <h1>{post.data.title}</h1>
+      <p class="post-meta">
+        <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+        <span>{post.readingTime} min de lectura</span>
+        {post.data.updated && <span>Actualizado: {formatDate(post.data.updated)}</span>}
+      </p>
+      {post.data.tags.length > 0 && (
+        <ul class="tags" aria-label="Etiquetas">
+          {post.data.tags.map((tag) => (
+            <li><a href={`/tags/${tag}/`}>{tag}</a></li>
+          ))}
+        </ul>
+      )}
+      {post.data.cover && (
+        <img class="cover" src={post.data.cover} alt="" width="1200" height="630" loading="lazy" decoding="async" />
+      )}
+    </header>
+
+    <section class="post-body" aria-label="Contenido del post">
+      <Prose>
+        <Content />
+      </Prose>
+    </section>
+
+    <footer class="post-footer">
+      <nav class="post-nav" aria-label="Publicaciones adyacentes">
+        <div>
+          {older && (
+            <>
+              <span class="post-nav-label">Anterior</span>
+              <a href={`/blog/${older.slug}/`}>{older.data.title}</a>
+            </>
+          )}
+        </div>
+        <div>
+          {newer && (
+            <>
+              <span class="post-nav-label">Siguiente</span>
+              <a class="next" href={`/blog/${newer.slug}/`}>{newer.data.title}</a>
+            </>
+          )}
+        </div>
+      </nav>
+      <p><a class="back-link" href="/blog/">Volver al índice</a></p>
+    </footer>
+  </article>
+</Base>

@@ -1,0 +1,21 @@
+---
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import { getPosts } from '../../lib/posts';
+
+const posts = await getPosts();
+---
+
+<Base title="Índice" description="Todos los posts de blog.chewi.dev ordenados por fecha.">
+  <header class="page-head">
+    <h1>Índice</h1>
+  </header>
+  <section class="post-section" aria-label="Posts">
+    <h2 class="visually-hidden">Posts</h2>
+    <ul class="post-list">
+      {posts.map((post) => (
+        <li><PostCard post={post} /></li>
+      ))}
+    </ul>
+  </section>
+</Base>

@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1.125rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.125rem, 2.1vw + 1.3rem, 3.25rem);
+  --text-display: clamp(2.5rem, 3.2vw + 1.25rem, 4rem);
+  --text-section: clamp(2rem, 1.45vw + 1.25rem, 2.75rem);
+  --text-title: clamp(1.25rem, 0.5vw + 1.125rem, 1.5rem);
+  --text-lead: clamp(1.125rem, 0.3vw + 1.05rem, 1.3125rem);
+  --text-wordmark: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: #b3261e; --color-success: #1e6b3a;
+  --container: 800px; --gutter: clamp(1.25rem, 5vw, 2.5rem); --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: #f8f5ef;
+  --color-paper-2: #f1ece2;
+  --color-paper-3: #e8e1d4;
+  --color-card: #ffffff;
+  --color-ink: #111111;
+  --color-ink-2: #2b2824;
+  --color-muted: #45413c;
+  --color-rule: #ddd6ca;
+  --color-accent: #d0101a;
+  --color-accent-ink: #f8f5ef;
+  --color-focus: #d0101a;
+  --color-highlight: #ffe14d;
+  --color-coal: #111111;
+  --color-cyan: #00d1ea;
+  --color-pink: #ff2e88;
+  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-outlier: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --radius-card: 8px; --radius-input: 6px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --tracking-display: -0.025em;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #0e0e13;
+  --color-paper-2: #17171e;
+  --color-paper-3: #1f1f29;
+  --color-card: #17171e;
+  --color-ink: #f3efe6;
+  --color-ink-2: #d9d4ca;
+  --color-muted: #c4beb4;
+  --color-rule: #2c2a33;
+  --color-accent: #ff4757;
+  --color-accent-ink: #0e0e13;
+  --color-focus: #ff4757;
+}
