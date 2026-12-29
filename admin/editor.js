@@ -1,6 +1,498 @@
 'use strict';
 
 (function () {
+  // --- render Markdown seguro para la vista previa -------------------------
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function sanitizeUrl(raw) {
+    const url = String(raw == null ? '' : raw).trim();
+    if (!url) return null;
+    if (/[\u0000-\u001f\u007f\s]/.test(url)) return null;
+    if (/^https?:\/\//i.test(url)) return url;
+    if (/^mailto:/i.test(url)) return url;
+    if (url.startsWith('#')) return url;
+    if (/^\/(?![/\\])/.test(url)) return url;
+    return null;
+  }
+
+  function parseDestination(raw) {
+    const text = String(raw == null ? '' : raw).trim();
+    if (!text) return null;
+    const match = /^(\S+)(?:\s+(?:"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|\(([^)]*)\)))?\s*$/.exec(text);
+    if (!match) return null;
+    const url = match[1].replace(/\\([\\`*_{}\[\]()#+\-.!~])/g, '$1');
+    let title = '';
+    if (match[2] !== undefined) title = match[2];
+    else if (match[3] !== undefined) title = match[3];
+    else if (match[4] !== undefined) title = match[4];
+    title = title.replace(/\\(["'\\])/g, '$1');
+    return { url, title };
+  }
+
+  function parseLinkOrImage(text, bracketIndex) {
+    let depth = 0;
+    let close = -1;
+    for (let j = bracketIndex; j < text.length; j++) {
+      const c = text[j];
+      if (c === '\\') {
+        j++;
+        continue;
+      }
+      if (c === '[') depth++;
+      else if (c === ']') {
+        depth--;
+        if (depth === 0) {
+          close = j;
+          break;
+        }
+      }
+    }
+    if (close === -1 || text[close + 1] !== '(') return null;
+    let parenDepth = 0;
+    let parenClose = -1;
+    for (let j = close + 1; j < text.length; j++) {
+      const c = text[j];
+      if (c === '\\') {
+        j++;
+        continue;
+      }
+      if (c === '(') parenDepth++;
+      else if (c === ')') {
+        parenDepth--;
+        if (parenDepth === 0) {
+          parenClose = j;
+          break;
+        }
+      }
+    }
+    if (parenClose === -1) return null;
+    const label = text.slice(bracketIndex + 1, close);
+    const dest = parseDestination(text.slice(close + 2, parenClose));
+    if (!dest) return null;
+    return { label, url: dest.url, title: dest.title, end: parenClose + 1 };
+  }
+
+  function renderInline(text) {
+    const source = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\n/g, ' ');
+    const special = new Set(['\\', '`', '!', '[', ']', '*', '~']);
+    let out = '';
+    let i = 0;
+    while (i < source.length) {
+      const ch = source[i];
+
+      if (ch === '\\' && i + 1 < source.length && /[\\`*_{}\[\]()#+\-.!~>]/.test(source[i + 1])) {
+        out += escapeHtml(source[i + 1]);
+        i += 2;
+        continue;
+      }
+
+      if (ch === '`') {
+        let tickCount = 1;
+        while (source[i + tickCount] === '`') tickCount++;
+        const ticks = '`'.repeat(tickCount);
+        const end = source.indexOf(ticks, i + tickCount);
+        if (end !== -1) {
+          let code = source.slice(i + tickCount, end);
+          if (code.length >= 2 && code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) {
+            code = code.slice(1, -1);
+          }
+          out += `<code>${escapeHtml(code)}</code>`;
+          i = end + tickCount;
+          continue;
+        }
+        out += '`';
+        i++;
+        continue;
+      }
+
+      if (ch === '!' && source[i + 1] === '[') {
+        const parsed = parseLinkOrImage(source, i + 1);
+        if (parsed) {
+          const safe = sanitizeUrl(parsed.url);
+          if (!safe) {
+            out += escapeHtml(parsed.label);
+          } else {
+            const src = escapeHtml(safe);
+            const alt = escapeHtml(parsed.label);
+            if (parsed.title) {
+              out += `<figure class="prose-figure"><img src="${src}" alt="${alt}" loading="lazy" decoding="async"><figcaption>${escapeHtml(parsed.title)}</figcaption></figure>`;
+            } else {
+              out += `<img src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
+            }
+          }
+          i = parsed.end;
+          continue;
+        }
+        out += '!';
+        i++;
+        continue;
+      }
+
+      if (ch === '[') {
+        const parsed = parseLinkOrImage(source, i);
+        if (parsed) {
+          const safe = sanitizeUrl(parsed.url);
+          if (!safe) {
+            out += escapeHtml(parsed.label);
+          } else {
+            const titleAttr = parsed.title ? ` title="${escapeHtml(parsed.title)}"` : '';
+            out += `<a href="${escapeHtml(safe)}"${titleAttr}>${renderInline(parsed.label)}</a>`;
+          }
+          i = parsed.end;
+          continue;
+        }
+        out += '[';
+        i++;
+        continue;
+      }
+
+      if (ch === '*' && source[i + 1] === '*') {
+        const end = source.indexOf('**', i + 2);
+        if (end !== -1 && end > i + 2) {
+          out += `<strong>${renderInline(source.slice(i + 2, end))}</strong>`;
+          i = end + 2;
+          continue;
+        }
+        out += '*';
+        i++;
+        continue;
+      }
+
+      if (ch === '~' && source[i + 1] === '~') {
+        const end = source.indexOf('~~', i + 2);
+        if (end !== -1 && end > i + 2) {
+          out += `<del>${renderInline(source.slice(i + 2, end))}</del>`;
+          i = end + 2;
+          continue;
+        }
+        out += '~';
+        i++;
+        continue;
+      }
+
+      if (ch === '*') {
+        let end = -1;
+        for (let j = i + 1; j < source.length; j++) {
+          if (source[j] === '\\') {
+            j++;
+            continue;
+          }
+          if (source[j] === '*' && source[j + 1] !== '*' && source[j - 1] !== '*') {
+            end = j;
+            break;
+          }
+        }
+        if (end !== -1 && end > i + 1) {
+          out += `<em>${renderInline(source.slice(i + 1, end))}</em>`;
+          i = end + 1;
+          continue;
+        }
+        out += '*';
+        i++;
+        continue;
+      }
+
+      let next = i + 1;
+      while (next < source.length && !special.has(source[next])) next++;
+      out += escapeHtml(source.slice(i, next));
+      i = next;
+    }
+    return out;
+  }
+
+  function matchListLine(line) {
+    const match = /^([ \t]*)([-*+]|\d+\.)[ \t]+(.*)$/.exec(line);
+    if (!match) return null;
+    const indent = match[1].replace(/\t/g, '    ').length;
+    return {
+      indent,
+      ordered: /^\d+\.$/.test(match[2]),
+      content: match[3],
+    };
+  }
+
+  function leadingIndent(line) {
+    const match = /^[ \t]*/.exec(line);
+    return (match ? match[0] : '').replace(/\t/g, '    ').length;
+  }
+
+  function isBlockStart(line) {
+    if (!line) return true;
+    if (/^ {0,3}```/.test(line)) return true;
+    if (/^ {0,3}#{1,4}[ \t]+/.test(line)) return true;
+    if (/^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line)) return true;
+    if (/^ {0,3}>/.test(line)) return true;
+    const list = matchListLine(line);
+    if (list && list.indent <= 3) return true;
+    return false;
+  }
+
+  function parseList(lines, start) {
+    const first = matchListLine(lines[start]);
+    if (!first) return { html: '', next: start };
+    const baseIndent = first.indent;
+    const ordered = first.ordered;
+    let i = start;
+    let html = ordered ? '<ol>' : '<ul>';
+    while (i < lines.length) {
+      const marker = matchListLine(lines[i]);
+      if (!marker || marker.indent !== baseIndent || marker.ordered !== ordered) break;
+      const contentParts = [marker.content];
+      const nestedBlocks = [];
+      i++;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (/^[ \t]*$/.test(line)) {
+          let j = i + 1;
+          while (j < lines.length && /^[ \t]*$/.test(lines[j])) j++;
+          if (j < lines.length) {
+            const nextMarker = matchListLine(lines[j]);
+            const nextIndent = leadingIndent(lines[j]);
+            if (nextMarker && nextMarker.indent === baseIndent && nextMarker.ordered === ordered) {
+              i = j;
+              break;
+            }
+            if (nextIndent > baseIndent) {
+              i = j;
+              continue;
+            }
+          }
+          break;
+        }
+        const nestedMarker = matchListLine(line);
+        const lineIndent = leadingIndent(line);
+        if (nestedMarker && nestedMarker.indent > baseIndent) {
+          const nested = parseList(lines, i);
+          if (nested.html) {
+            nestedBlocks.push(nested.html);
+            i = nested.next;
+            continue;
+          }
+        }
+        if (lineIndent > baseIndent) {
+          contentParts.push(line.trim());
+          i++;
+          continue;
+        }
+        break;
+      }
+      let itemHtml = renderInline(contentParts.join(' '));
+      if (nestedBlocks.length) itemHtml += nestedBlocks.join('');
+      html += `<li>${itemHtml}</li>`;
+    }
+    html += ordered ? '</ol>' : '</ul>';
+    return { html, next: i };
+  }
+
+  function standaloneImageTitle(paragraphText) {
+    const trimmed = String(paragraphText || '').trim();
+    if (!trimmed.startsWith('![')) return null;
+    const parsed = parseLinkOrImage(trimmed, 1);
+    if (!parsed || parsed.end !== trimmed.length || !parsed.title) return null;
+    const safe = sanitizeUrl(parsed.url);
+    if (!safe) return null;
+    return { label: parsed.label, title: parsed.title, safe };
+  }
+
+  function renderBlocks(lines) {
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^[ \t]*$/.test(line)) {
+        i++;
+        continue;
+      }
+
+      const fence = /^ {0,3}```(.*)$/.exec(line);
+      if (fence) {
+        const info = fence[1].trim();
+        const lang = info ? info.split(/\s+/)[0] : '';
+        i++;
+        const codeLines = [];
+        while (i < lines.length && !/^ {0,3}```[ \t]*$/.test(lines[i])) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
+        const cls = lang ? ` class="language-${escapeHtml(lang)}"` : '';
+        out.push(`<pre><code${cls}>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+        continue;
+      }
+
+      const heading = /^ {0,3}(#{1,4})[ \t]+(.*)$/.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        const content = heading[2].replace(/[ \t]+#+[ \t]*$/, '').trim();
+        out.push(`<h${level}>${renderInline(content)}</h${level}>`);
+        i++;
+        continue;
+      }
+
+      if (/^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line)) {
+        out.push('<hr>');
+        i++;
+        continue;
+      }
+
+      if (/^ {0,3}>/.test(line)) {
+        const quoteLines = [];
+        while (i < lines.length) {
+          const quote = /^ {0,3}>[ \t]?(.*)$/.exec(lines[i]);
+          if (quote) {
+            quoteLines.push(quote[1]);
+            i++;
+            continue;
+          }
+          if (/^[ \t]*$/.test(lines[i]) && i + 1 < lines.length && /^ {0,3}>/.test(lines[i + 1])) {
+            quoteLines.push('');
+            i++;
+            continue;
+          }
+          break;
+        }
+        out.push(`<blockquote>${renderBlocks(quoteLines)}</blockquote>`);
+        continue;
+      }
+
+      const list = matchListLine(line);
+      if (list) {
+        const parsedList = parseList(lines, i);
+        if (parsedList.html) {
+          out.push(parsedList.html);
+          i = parsedList.next;
+          continue;
+        }
+      }
+
+      const paragraphStart = i;
+      while (i < lines.length && !/^[ \t]*$/.test(lines[i])) {
+        if (i > paragraphStart && isBlockStart(lines[i])) break;
+        i++;
+      }
+      const paragraphText = lines.slice(paragraphStart, i).map((part) => part.trim()).join('\n');
+      const standalone = standaloneImageTitle(paragraphText);
+      if (standalone) {
+        out.push(
+          `<figure class="prose-figure"><img src="${escapeHtml(standalone.safe)}" alt="${escapeHtml(standalone.label)}" loading="lazy" decoding="async"><figcaption>${escapeHtml(standalone.title)}</figcaption></figure>`
+        );
+      } else {
+        out.push(`<p>${renderInline(paragraphText)}</p>`);
+      }
+    }
+    return out.join('');
+  }
+
+  function renderMarkdown(source) {
+    const normalized = String(source == null ? '' : source).replace(/\r\n?/g, '\n');
+    return renderBlocks(normalized.split('\n'));
+  }
+
+  function calculateReadingTime(body) {
+    const text = String(body == null ? '' : body)
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`[^`]*`/g, ' ')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = text ? text.split(' ').length : 0;
+    return Math.max(1, Math.ceil(words / 200));
+  }
+
+  function formatPreviewDate(dateValue, lang) {
+    const raw = String(dateValue == null ? '' : dateValue).trim();
+    if (!raw) return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    const date = match
+      ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+      : new Date(raw);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'es-CO', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(date);
+  }
+
+  function normalizeTag(tag) {
+    return String(tag)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  function renderPreviewHtml(data) {
+    const title = String(data.title || '').trim();
+    const body = String(data.body || '');
+    const lang = data.lang === 'en' ? 'en' : 'es';
+    const dateText = formatPreviewDate(data.date, lang);
+    const readingTime = calculateReadingTime(body);
+    const readingLabel = lang === 'en' ? 'min read' : 'min de lectura';
+    const metaParts = [];
+    if (dateText) metaParts.push(dateText);
+    metaParts.push(`${readingTime} ${readingLabel}`);
+    const rawTags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(',');
+    const tags = rawTags.map(normalizeTag).filter(Boolean);
+    const coverRaw = String(data.cover || '').trim();
+    const cover = coverRaw ? sanitizeUrl(coverRaw) : null;
+
+    let html = '';
+    if (data.draft) {
+      html += '<div class="pv-draft">Borrador · no visible en el sitio</div>';
+    }
+    html += '<header class="pv-header">';
+    if (title) {
+      html += `<h1 class="pv-title">${escapeHtml(title)}</h1>`;
+    } else {
+      html += '<h1 class="pv-title pv-placeholder">Título del post</h1>';
+    }
+    html += `<p class="pv-meta">${escapeHtml(metaParts.join(' · '))}</p>`;
+    if (tags.length) {
+      html += '<div class="pv-tags">';
+      for (const tag of tags) {
+        html += `<span class="tag-chip" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>`;
+      }
+      html += '</div>';
+    }
+    html += '</header>';
+    if (cover) {
+      html += `<img class="pv-cover" src="${escapeHtml(cover)}" alt="" width="1200" height="630" loading="lazy" decoding="async">`;
+    }
+    html += '<div class="preview-prose">';
+    if (!body.trim()) {
+      html += '<p class="pv-placeholder">Escribe el contenido…</p>';
+    } else {
+      html += renderMarkdown(body);
+    }
+    html += '</div>';
+    return html;
+  }
+
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__previewRender = {
+      renderMarkdown,
+      renderPreviewHtml,
+      escapeHtml,
+      sanitizeUrl,
+      calculateReadingTime,
+      formatPreviewDate,
+    };
+  }
+
+  if (typeof document === 'undefined') return;
+
   const $ = (id) => document.getElementById(id);
 
   const loginView = $('login-view');
@@ -30,6 +522,7 @@
   const tagsInput = $('f-tags');
   const draftInput = $('f-draft');
   const bodyInput = $('f-body');
+  const previewEl = $('preview');
   const openImageBtn = $('open-image-btn');
   const imagePanel = $('image-panel');
   const imageFileInput = $('f-image-file');
@@ -60,6 +553,7 @@
     pollAttempts: 0,
     lastStatus: null,
     saving: false,
+    previewTimer: null,
   };
 
   function pad(num) {
@@ -91,16 +585,6 @@
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 80);
-  }
-
-  function normalizeTag(tag) {
-    return String(tag)
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
   }
 
   function setMessage(text, isError) {
@@ -156,6 +640,7 @@
     logoutBtn.hidden = false;
     sessionStatus.textContent = 'Sesión activa';
     loginError.hidden = true;
+    renderPreviewNow();
   }
 
   function apiFetch(path, options) {
@@ -256,6 +741,33 @@
       coverPreview.hidden = true;
       coverPreview.removeAttribute('src');
     }
+  }
+
+  function renderPreviewNow() {
+    if (!previewEl) return;
+    if (state.previewTimer) {
+      window.clearTimeout(state.previewTimer);
+      state.previewTimer = null;
+    }
+    previewEl.innerHTML = renderPreviewHtml({
+      title: titleInput.value,
+      date: dateInput.value,
+      lang: langInput.value === 'en' ? 'en' : 'es',
+      tags: tagsInput.value.split(','),
+      body: bodyInput.value,
+      cover: coverInput.value,
+      draft: draftInput.checked,
+    });
+  }
+
+  function schedulePreview() {
+    if (state.previewTimer) {
+      window.clearTimeout(state.previewTimer);
+    }
+    state.previewTimer = window.setTimeout(() => {
+      state.previewTimer = null;
+      renderPreviewNow();
+    }, 150);
   }
 
   function resetImagePanel() {
@@ -523,6 +1035,7 @@
     updateDeleteButton();
     renderPostList();
     setDirty(false);
+    renderPreviewNow();
   }
 
   function newPost() {
@@ -550,6 +1063,7 @@
     updateDeleteButton();
     renderPostList();
     setDirty(false);
+    renderPreviewNow();
     titleInput.focus();
   }
 
@@ -834,6 +1348,20 @@
   draftInput.addEventListener('change', () => setDirty(true));
   bodyInput.addEventListener('input', () => setDirty(true));
 
+  for (const field of [
+    titleInput,
+    descriptionInput,
+    dateInput,
+    langInput,
+    tagsInput,
+    draftInput,
+    coverInput,
+    bodyInput,
+  ]) {
+    field.addEventListener('input', schedulePreview);
+    field.addEventListener('change', schedulePreview);
+  }
+
   coverUploadBtn.addEventListener('click', () => {
     coverFileInput.click();
   });
@@ -854,6 +1382,7 @@
       if (!data) return;
       coverInput.value = data.url;
       refreshCoverPreview();
+      renderPreviewNow();
       setDirty(true);
       await loadUploads();
       setMessage(`Portada subida: ${data.name}`);
@@ -866,6 +1395,7 @@
   coverClearBtn.addEventListener('click', () => {
     coverInput.value = '';
     refreshCoverPreview();
+    renderPreviewNow();
     setDirty(true);
   });
 
