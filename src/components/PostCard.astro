@@ -1,6 +1,7 @@
 ---
 import type { Post } from '../lib/posts';
 import { formatDate } from '../lib/posts';
+import Tags from './Tags.astro';
 
 interface Props {
   post: Post;
@@ -9,6 +10,19 @@ const { post } = Astro.props;
 ---
 
 <article class="post-card">
+  {post.data.cover && (
+    <div class="post-card-media">
+      <img
+        class="post-card-img"
+        src={post.data.cover}
+        alt=""
+        width="1200"
+        height="630"
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+  )}
   <div class="post-card-date">
     <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
     <span>{post.readingTime} min de lectura</span>
@@ -16,12 +30,6 @@ const { post } = Astro.props;
   <div class="post-card-body">
     <h3><a href={`/blog/${post.slug}/`}>{post.data.title}</a></h3>
     <p class="post-desc">{post.data.description}</p>
-    {post.data.tags.length > 0 && (
-      <ul class="tags" aria-label="Etiquetas">
-        {post.data.tags.map((tag) => (
-          <li><a href={`/tags/${tag}/`}>{tag}</a></li>
-        ))}
-      </ul>
-    )}
+    <Tags tags={post.data.tags} />
   </div>
 </article>

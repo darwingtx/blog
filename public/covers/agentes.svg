@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Portada: agentes de IA en producción">
+  <rect width="1200" height="630" fill="#ffe14d"/>
+
+<rect x="0" y="0" width="1200" height="630" fill="#ffe14d"/>
+<line x1="520" y1="300" x2="760" y2="300" stroke="#111111" stroke-width="14" stroke-linecap="round"/>
+<line x1="800" y1="300" x2="1120" y2="300" stroke="#111111" stroke-width="14" stroke-linecap="round" opacity="0.35"/>
+<circle cx="780" cy="300" r="26" fill="#f8f5ef" stroke="#111111" stroke-width="10"/>
+<line x1="520" y1="390" x2="730" y2="390" stroke="#d0101a" stroke-width="14" stroke-linecap="round"/>
+<line x1="820" y1="390" x2="1120" y2="390" stroke="#d0101a" stroke-width="14" stroke-linecap="round" opacity="0.35"/>
+<circle cx="780" cy="390" r="26" fill="#f8f5ef" stroke="#d0101a" stroke-width="10"/>
+<line x1="520" y1="480" x2="700" y2="480" stroke="#00d1ea" stroke-width="14" stroke-linecap="round"/>
+<line x1="840" y1="480" x2="1120" y2="480" stroke="#00d1ea" stroke-width="14" stroke-linecap="round" opacity="0.35"/>
+<circle cx="780" cy="480" r="26" fill="#f8f5ef" stroke="#00d1ea" stroke-width="10"/>
+<text x="80" y="180" font-family="Georgia, serif" font-weight="700" font-size="82" fill="#111111">Agentes</text>
+<text x="80" y="268" font-family="Georgia, serif" font-weight="700" font-size="82" fill="#111111">en producción</text>
+<text x="80" y="560" font-family="ui-sans-serif, system-ui, sans-serif" font-size="26" fill="#111111">lo que se rompe cuando deja de ser una demo</text>
+</svg>

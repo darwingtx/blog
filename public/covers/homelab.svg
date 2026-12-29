@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Portada: servir un blog desde el homelab">
+  <rect width="1200" height="630" fill="#111111"/>
+
+<rect x="80" y="210" width="330" height="58" rx="8" fill="none" stroke="#f8f5ef" stroke-width="3"/>
+<circle cx="112" cy="239" r="8" fill="#00d1ea"/>
+<rect x="140" y="230" width="120" height="8" rx="4" fill="#f8f5ef" opacity="0.5"/>
+<rect x="80" y="292" width="330" height="58" rx="8" fill="none" stroke="#f8f5ef" stroke-width="3"/>
+<circle cx="112" cy="321" r="8" fill="#ffe14d"/>
+<rect x="140" y="312" width="140" height="8" rx="4" fill="#f8f5ef" opacity="0.5"/>
+<rect x="80" y="374" width="330" height="58" rx="8" fill="none" stroke="#f8f5ef" stroke-width="3"/>
+<circle cx="112" cy="403" r="8" fill="#d0101a"/>
+<rect x="140" y="394" width="160" height="8" rx="4" fill="#f8f5ef" opacity="0.5"/>
+<rect x="80" y="456" width="330" height="58" rx="8" fill="none" stroke="#f8f5ef" stroke-width="3"/>
+<circle cx="112" cy="485" r="8" fill="#00d1ea"/>
+<rect x="140" y="476" width="180" height="8" rx="4" fill="#f8f5ef" opacity="0.5"/>
+<path d="M470 315 C 640 315, 660 210, 820 210" stroke="#00d1ea" stroke-width="8" fill="none"/>
+<path d="M470 315 C 640 315, 660 420, 820 420" stroke="#ffe14d" stroke-width="8" fill="none"/>
+<circle cx="880" cy="315" r="120" fill="none" stroke="#d0101a" stroke-width="16"/>
+<circle cx="880" cy="315" r="58" fill="#d0101a"/>
+<text x="470" y="120" font-family="Georgia, serif" font-weight="700" font-size="72" fill="#f8f5ef">Docker, túnel</text>
+<text x="470" y="196" font-family="Georgia, serif" font-weight="700" font-size="72" fill="#00d1ea">y nginx</text>
+<rect x="0" y="616" width="1200" height="14" fill="#ffe14d"/>
+</svg>

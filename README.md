@@ -35,6 +35,33 @@ Contenido del post en Markdown.
 - `lang` acepta `"es"` (por defecto) o `"en"`.
 - El tiempo de lectura se calcula automáticamente a 200 palabras por minuto.
 
+## Portadas y color
+
+Las portadas son opcionales. Para añadir una:
+
+- Usa una imagen de 1200×630 (16:9) en `public/covers/slug.svg` o `public/covers/slug.png`, por ejemplo `public/covers/cluster.svg`.
+- Añade `cover: "/covers/cluster.svg"` al frontmatter del post. Debe empezar por `/` (ruta interna); el esquema rechaza URLs externas.
+- Con `cover` la imagen aparece en la tarjeta del índice, arriba del artículo y como `og:image`/`twitter:image` del post (URL absoluta); sin `cover` se usa `/og.png`.
+
+Todos los colores viven en `src/styles/tokens.css` (nada de colores literales fuera de ese archivo). Tokens principales disponibles:
+
+- Superficies y tinta: `--color-paper`, `--color-paper-2`, `--color-paper-3`, `--color-card`, `--color-ink`, `--color-ink-2`, `--color-muted`, `--color-rule`.
+- Acento y estados: `--color-accent` (rojo), `--color-accent-soft` (tinte suave), `--color-accent-ink`, `--color-focus`, `--color-highlight` (amarillo, también en `::selection`).
+- Hues extra de la paleta: `--color-cyan` (`#00d1ea`), `--color-pink` (`#ff2e88`), `--color-highlight` (`#ffe14d`). En tema oscuro los tintes de etiquetas usan `color-mix` de baja opacidad para mantener la lectura.
+
+Mapa de color de etiquetas (fondo tintado + borde de la misma gama, texto en tinta):
+
+| Etiqueta | Color |
+| --- | --- |
+| `ia` | tinte cian |
+| `llms` | tinte rojo |
+| `infraestructura` | tinte amarillo |
+| `homelab` | tinte rosa |
+| `seguridad` | tinte tinta |
+| cualquier otra | neutro (`--color-paper-2` / `--color-rule`) |
+
+El mapa se define con atributos `data-tag` en `Tags.astro`/`global.css`; una etiqueta nueva desconocida cae al neutro sin tocar código.
+
 ## Probar en local
 
 Requiere Node 22 o superior.
@@ -65,11 +92,33 @@ git push
 
 La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.30-alpine` para servir, ambas fijadas por digest). La etapa de build instala con `npm ci --ignore-scripts` y en la imagen final solo quedan nginx y `dist/`. `nginx.conf` aplica gzip, caché por tipo de archivo, cabeceras de seguridad (CSP con los hashes que genera Astro, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`, la página 404 propia y `try_files`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build; el build falla si `SITE_URL` no es un origen `https://` válido.
 
+## Publicar en un solo comando
+
+```bash
+npm run publicar -- "mi-post"
+# sin argumento usa el mensaje "post: actualización del blog"
+npm run publicar
+```
+
+El script `scripts/publicar.mjs` hace todo el flujo:
+
+1. Comprueba que el directorio es un repo git, está en la rama `main`, no hay conflictos ni operaciones a medias y hay cambios que publicar.
+2. Ejecuta `npm run build`.
+3. Hace `git add -A`, commit con mensaje `post: <mensaje>` (o `post: actualización del blog` si no pasas argumento) y `git push origin main`.
+4. Sincroniza `src/` y `public/` con `rsync` y copia `astro.config.mjs`, `Dockerfile`, `nginx.conf`, `package.json`, `package-lock.json`, `tsconfig.json`, `.dockerignore`, `README.md`, `SPEC.md` y `SPEC-2.md` a `/opt/homelab/stacks/blog/app-src/`.
+5. Sube la etiqueta `blog-web:1.0.N` en `/opt/homelab/stacks/blog/compose.yml` y ejecuta `docker compose build` y `docker compose up -d` en `/opt/homelab/stacks/blog`.
+6. Hace `curl` a `http://127.0.0.1:8085/` e imprime el estado HTTP.
+
+Cualquier fallo detiene el proceso con un error visible. Las especificaciones que guían el proyecto están en `SPEC.md` y `SPEC-2.md`.
+
 ## Estructura
 
 ```
 ├── public/                  favicon.svg, og.png y archivos estáticos
 ├── scripts/nuevo-post.mjs   generador de posts desde la CLI
+├── scripts/publicar.mjs     publicar, sincronizar y desplegar en un comando
+├── SPEC.md                  especificación inicial del blog
+├── SPEC-2.md                especificación de portadas y color
 ├── src/
 │   ├── components/          Header, Footer, PostCard, Prose, ThemeToggle
 │   ├── content/blog/        posts en Markdown
@@ -94,6 +143,7 @@ La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compi
 | `npm run build` | Genera el sitio estático en `dist/` |
 | `npm run preview` | Sirve la build de producción en local |
 | `npm run nuevo-post -- "Título"` | Crea un post nuevo con frontmatter base |
+| `npm run publicar -- "mensaje"` | Construye, commitea, pushea, sincroniza y despliega el blog |
 
 ## Notas de diseño
 

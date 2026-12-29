@@ -5,6 +5,7 @@ date: 2026-12-22
 tags: ["homelab", "infraestructura", "seguridad"]
 draft: false
 lang: "es"
+cover: "/covers/homelab.svg"
 ---
 
 Cuando alguien me pregunta dónde vive chewi.dev, la respuesta suele sorprenderle: en una máquina que está en mi casa, junto al escritorio. No hay un VPS alquilado ni un panel compartido. Hay un servidor Ubuntu, Docker, nginx y un túnel que me ahorra la parte más incómoda de exponer servicios domésticos a internet.

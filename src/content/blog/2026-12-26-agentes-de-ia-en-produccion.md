@@ -5,6 +5,7 @@ date: 2026-12-26
 tags: ["ia", "llms", "infraestructura"]
 draft: false
 lang: "es"
+cover: "/covers/agentes.svg"
 ---
 
 Los agentes de IA se ven muy bien en una demostración. Se les da una tarea, llaman a unas herramientas, razonan en voz alta y devuelven un resultado. Luego se conectan a un sistema real y empieza el entretenimiento: reintentos duplicados, bucles que queman presupuesto, permisos demasiado amplios y la pregunta de quién responde cuando el agente hace algo mal.

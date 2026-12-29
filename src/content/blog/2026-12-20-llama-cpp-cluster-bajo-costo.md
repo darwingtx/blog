@@ -5,6 +5,7 @@ date: 2026-12-20
 tags: ["llms", "ia", "infraestructura"]
 draft: false
 lang: "es"
+cover: "/covers/cluster.svg"
 ---
 
 La conversación sobre modelos de lenguaje suele empezar con una pregunta equivocada: qué GPU hace falta. Durante meses estuve dando vueltas a la misma idea desde otro ángulo: si tengo varias máquinas modestas conectadas en casa, ¿por qué no repartir el modelo entre ellas en lugar de comprar una tarjeta que cuesta más que todo el laboratorio?

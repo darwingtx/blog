@@ -1,0 +1,14 @@
+---
+interface Props {
+  tags: string[];
+}
+const { tags } = Astro.props;
+---
+
+{tags.length > 0 && (
+  <ul class="tags" aria-label="Etiquetas">
+    {tags.map((tag) => (
+      <li><a class="tag-chip" data-tag={tag} href={`/tags/${tag}/`}>{tag}</a></li>
+    ))}
+  </ul>
+)}

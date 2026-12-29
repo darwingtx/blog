@@ -16,7 +16,7 @@ const blog = defineCollection({
     tags: z.array(z.string().regex(slugLike, 'Etiqueta inválida: minúsculas, sin espacios y separadas por guiones')).default([]),
     draft: z.boolean().default(false),
     lang: z.enum(['es', 'en']).default('es'),
-    cover: z.string().regex(/^(\/|https:\/\/)/, 'cover debe ser una ruta local (/) o una URL https://').optional(),
+    cover: z.string().regex(/^\//, 'cover debe ser una ruta interna que empiece por /').optional(),
     // Se calcula en src/lib/posts.ts a partir del cuerpo (200 palabras por minuto).
     readingTime: z.number().optional(),
   }),

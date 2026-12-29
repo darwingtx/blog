@@ -2,6 +2,7 @@
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Prose from '../../components/Prose.astro';
+import Tags from '../../components/Tags.astro';
 import { formatDate, getPosts, type Post } from '../../lib/posts';
 
 interface Props {
@@ -39,17 +40,20 @@ const older = index < posts.length - 1 ? posts[index + 1] : null;
         <span>{post.readingTime} min de lectura</span>
         {post.data.updated && <span>Actualizado: {formatDate(post.data.updated)}</span>}
       </p>
-      {post.data.tags.length > 0 && (
-        <ul class="tags" aria-label="Etiquetas">
-          {post.data.tags.map((tag) => (
-            <li><a href={`/tags/${tag}/`}>{tag}</a></li>
-          ))}
-        </ul>
-      )}
-      {post.data.cover && (
-        <img class="cover" src={post.data.cover} alt="" width="1200" height="630" loading="lazy" decoding="async" />
-      )}
+      <Tags tags={post.data.tags} />
     </header>
+
+    {post.data.cover && (
+      <img
+        class="post-cover"
+        src={post.data.cover}
+        alt=""
+        width="1200"
+        height="630"
+        loading="lazy"
+        decoding="async"
+      />
+    )}
 
     <section class="post-body" aria-label="Contenido del post">
       <Prose>
