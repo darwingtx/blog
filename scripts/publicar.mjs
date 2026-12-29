@@ -118,14 +118,23 @@ function sincronizarAppSrc() {
 
 // Verifica el servicio local y muestra el código HTTP; falla si no responde bien.
 function comprobarServicio() {
-  const resultado = ejecutar(
-    'curl',
-    ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '10', URL_LOCAL],
-    { capturar: true },
-  );
-  const estado = resultado.stdout.trim();
-  console.log(`Estado HTTP de ${URL_LOCAL}: ${estado}`);
+  // El contenedor recién recreado tarda un segundo en aceptar conexiones: reintenta.
+  let estado = '';
+  let error = '';
+  for (let intento = 1; intento <= 10; intento++) {
+    const resultado = spawnSync(
+      'curl',
+      ['-s', '-o', '/dev/null', '-w', '%{http_code}', '--max-time', '5', URL_LOCAL],
+      { cwd: root, encoding: 'utf8' },
+    );
+    estado = (resultado.stdout || '').trim();
+    error = (resultado.stderr || '').trim();
+    if (/^[23]\d\d$/.test(estado)) break;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  }
+  console.log(`Estado HTTP de ${URL_LOCAL}: ${estado || 'vacío'}`);
   if (!/^[23]\d\d$/.test(estado)) {
+    if (error) process.stderr.write(`${error}\n`);
     throw new Error(`El servicio respondió con un estado inesperado: ${estado || 'vacío'}.`);
   }
 }
