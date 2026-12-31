@@ -12,3 +12,5 @@ dist/
 # Bytecode de Python (editor)
 __pycache__/
 *.pyc
+.neon
+.env.local
