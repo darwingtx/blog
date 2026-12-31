@@ -388,9 +388,6 @@ class Handler(BaseHTTPRequestHandler):
                 publish.delete_post(slug)
             except ValueError:
                 raise HttpError(400, "slug inválido")
-            except publish.RepoOnlyPostError as exc:
-                self._send_error_json(400, str(exc))
-                return
             except publish.PostNotFoundError as exc:
                 self._send_error_json(404, str(exc))
                 return
@@ -506,7 +503,7 @@ def main() -> int:
     publish.ensure_state()
     ensure_secret()
     # Reconstruye en cuanto arranca el contenedor: una imagen nueva (código o
-    # posts del repo) no debe quedar tapada por la build anterior de /data/site.
+    # base de datos) no debe quedar tapada por la build anterior de /data/site.
     publish.manager.trigger()
     server = EditorHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     sys.stdout.write(f"[editor] API escuchando en http://{LISTEN_HOST}:{LISTEN_PORT}\n")

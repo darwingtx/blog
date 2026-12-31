@@ -1,225 +1,322 @@
 # blog.chewi.dev
 
-Blog personal de Darwin Castaño (`chewi`). Es un subdominio independiente de [chewi.dev](https://chewi.dev), con estética propia, minimalista y centrada en la lectura. Está construido con Astro 7 y TypeScript, se genera como sitio estático y comparte la paleta de colores del sitio principal (papel, tinta, rojo, amarillo, cian y rosa), con tema claro por defecto y tema oscuro.
+Darwin Castaño's personal blog (`chewi`). It is an independent subdomain of [chewi.dev](https://chewi.dev)
+with its own minimal, reading-focused look. It is built with Astro 7 and TypeScript, generated as a static
+site, and shares the main site's palette (paper, ink, red, yellow, cyan and pink), with a light default
+theme and a dark theme.
 
-## Escribir un post
+## Writing a post
 
-Los posts son archivos Markdown en `src/content/blog/` con el nombre `YYYY-MM-DD-slug.md`. La URL pública se deriva del nombre quitando la fecha: `/blog/<slug>/`.
+Posts are no longer files in the repository: they live in a **SQLite database** at `/data/blog.db` on the
+host (`stacks/blog/data/blog.db`) and are managed from the private editor at `/admin`. On every publish the
+build pipeline writes one `<slug>.md` per active post into `src/content/blog/` (inside the container) before
+running Astro. The public URL is `/blog/<slug>/`.
 
-La forma rápida de empezar es usar el generador:
-
-```bash
-node scripts/nuevo-post.mjs "Mi título"
-# o
-npm run nuevo-post -- "Mi título"
-```
-
-El script crea `src/content/blog/YYYY-MM-DD-mi-titulo.md` con el frontmatter base y la fecha de hoy, sin sobrescribir archivos existentes. Luego edita el archivo:
+A post is a Markdown body plus a YAML frontmatter block:
 
 ```yaml
 ---
-title: "Mi título"
-description: "Resumen de hasta 200 caracteres."
+title: "My title"
+description: "Summary of up to 200 characters."
 date: 2026-12-29
 tags: ["infraestructura", "ia"]
 draft: false
 lang: "es"
-translationOf: "slug-del-original-en-espanol" # solo en posts en inglés
-cover: "/ruta/opcional.png" # opcional
+translationOf: "slug-of-the-spanish-original" # English posts only
+cover: "/optional/path.png" # optional
 ---
 
-Contenido del post en Markdown.
+Post body in Markdown.
 ```
 
-- `draft: true` excluye el post por completo de la build de producción (y de sus rutas, etiquetas y RSS).
-- `tags` van en minúsculas y sin espacios (usa guiones): `infraestructura`, `ia`, `llms`, `homelab`, `seguridad`.
-- `lang` acepta `"es"` (por defecto) o `"en"`.
-- `translationOf` solo se usa en posts en inglés: es el slug del post original en español. El slug es único dentro de cada idioma.
-- El tiempo de lectura se calcula automáticamente a 200 palabras por minuto.
+- `draft: true` removes the post completely from the production build (and from its routes, feeds and RSS).
+- `tags` are lowercase with no spaces (use hyphens): `infraestructura`, `ia`, `llms`, `homelab`, `seguridad`.
+- `lang` accepts `"es"` (default) or `"en"`.
+- `translationOf` is only used on English posts: it is the slug of the Spanish original. Slugs are unique per
+  language.
+- Reading time is computed automatically at 200 words per minute.
 
-## Bilingüe: español (por defecto) e inglés
+### Database
 
-El español es el idioma por defecto y no lleva prefijo. El inglés vive bajo `/en/`. No hay redirecciones automáticas por IP, `Accept-Language` ni cookies: el cambio de idioma es un enlace visible y rastreable en la cabecera (y, en posts traducidos, un enlace destacado arriba del artículo).
+- File: `data/blog.db` inside the stack's persistent volume (`./data:/data` on the host).
+- Tables: `posts` (slug, raw Markdown, `created_at`, `updated_at`, `deleted_at`), `post_revisions` (every
+  save/delete/restore copy) and `meta` (schema flags such as `legacy_imported`).
+- Deleting a post is a soft delete (`deleted_at`); the post disappears from the site and stays deleted across
+  container restarts. `publish.restore_post(slug)` clears the flag if a deleted post is ever needed back.
+- Legacy `/data/posts/*.md` files are imported once on first boot and left on disk as a backup; they are no
+  longer read or copied into builds.
 
-| Español | Inglés |
+## Bilingual: Spanish (default) and English
+
+Spanish is the default language and carries no prefix. English lives under `/en/`. There are no automatic
+redirects by IP, `Accept-Language` or cookies: the language switch is a visible, crawlable link in the header
+(and, on translated posts, a highlighted link at the top of the article).
+
+| Spanish | English |
 | --- | --- |
 | `/` | `/en/` |
 | `/blog/` | `/en/blog/` |
 | `/blog/<slug>/` | `/en/blog/<slug>/` |
 | `/about/` | `/en/about/` |
 | `/rss.xml` | `/en/rss.xml` |
-| `/archivo/`, `/404` | — (solo español) |
+| `/archivo/`, `/404` | — (Spanish only) |
 
-Las listas son puras por idioma: `/` y `/blog/` solo muestran posts `lang: "es"`; `/en/` y `/en/blog/` solo posts `lang: "en"`. Los posts en inglés se escriben en `src/content/blog/YYYY-MM-DD-<slug>.md` con `lang: "en"` y `translationOf: "<slug-es>"` cuando son traducción de un post en español. Al existir el par, ambas páginas emiten `hreflang` recíprocos (`es`, `en`, `x-default` → español), cada una con su `rel=canonical` propio y enlaces cruzados para leer en el otro idioma.
+Lists are language-pure: `/` and `/blog/` only show `lang: "es"` posts; `/en/` and `/en/blog/` only show
+`lang: "en"` posts. English posts are written with `lang: "en"` and `translationOf: "<es-slug>"` when they
+translate a Spanish post. When a pair exists, both pages emit reciprocal `hreflang` (`es`, `en`,
+`x-default` → Spanish), each with its own `rel=canonical` and cross links to read the other language.
 
-Cada post también genera SEO y datos estructurados: Open Graph/Twitter con `og:image` PNG, `BlogPosting` + `BreadcrumbList` en JSON-LD, y entradas en el sitemap con `lastmod` (`updated` si existe, si no `date`) y anotaciones `xhtml:link` de `hreflang` que coinciden con el HTML. Los posts con portada SVG usan su PNG de `public/og/` como imagen social.
+Every post also generates SEO and structured data: Open Graph/Twitter with a PNG `og:image`,
+`BlogPosting` + `BreadcrumbList` in JSON-LD, and sitemap entries with `lastmod` (`updated` if present,
+otherwise `date`) plus `xhtml:link` `hreflang` annotations that match the HTML. Posts with an SVG cover use
+their PNG from `public/og/` as the social image.
 
-## Portadas y color
+## Covers and colour
 
-Las portadas son opcionales. Para añadir una:
+Covers are optional. To add one:
 
-- Usa una imagen de 1200×630 (16:9) en `public/covers/slug.svg` o `public/covers/slug.png`, por ejemplo `public/covers/cluster.svg`.
-- Añade `cover: "/covers/cluster.svg"` al frontmatter del post. Debe empezar por `/` (ruta interna); el esquema rechaza URLs externas.
-- Con `cover` la imagen aparece en la tarjeta del índice, arriba del artículo y como `og:image`/`twitter:image` del post (URL absoluta); sin `cover` se usa `/og.png`.
-- Si la portada es `public/covers/<name>.svg`, el `og:image` usa `public/og/<name>.png` si existe; si no, `/og.png`. `scripts/og-covers.sh`: después de crear una portada SVG nueva, corre el script para generar su PNG de og:image (usa Playwright Chrome; `CHROME_PATH` es sobreescribible).
+- Use a 1200×630 (16:9) image at `public/covers/slug.svg` or `public/covers/slug.png`, for example
+  `public/covers/cluster.svg`.
+- Add `cover: "/covers/cluster.svg"` to the post frontmatter (or upload it from the editor). It must start
+  with `/` (internal path); the schema rejects external URLs.
+- With `cover`, the image appears on the index card, at the top of the article and as the post's
+  `og:image`/`twitter:image` (absolute URL); without `cover`, `/og.png` is used.
+- If the cover is `public/covers/<name>.svg`, `og:image` uses `public/og/<name>.png` when it exists,
+  otherwise `/og.png`. `scripts/og-covers.sh`: after creating a new SVG cover, run it to generate its
+  og:image PNG (uses Playwright Chrome; `CHROME_PATH` can be overridden).
 
-Todos los colores viven en `src/styles/tokens.css` (nada de colores literales fuera de ese archivo). Tokens principales disponibles:
+All colours live in `src/styles/tokens.css` (no literal colours outside that file). Main tokens:
 
-- Superficies y tinta: `--color-paper`, `--color-paper-2`, `--color-paper-3`, `--color-card`, `--color-ink`, `--color-ink-2`, `--color-muted`, `--color-rule`.
-- Acento y estados: `--color-accent` (rojo), `--color-accent-soft` (tinte suave), `--color-accent-ink`, `--color-focus`, `--color-highlight` (amarillo, también en `::selection`).
-- Hues extra de la paleta: `--color-cyan` (`#00d1ea`), `--color-pink` (`#ff2e88`), `--color-highlight` (`#ffe14d`). En tema oscuro los tintes de etiquetas usan `color-mix` de baja opacidad para mantener la lectura.
+- Surfaces and ink: `--color-paper`, `--color-paper-2`, `--color-paper-3`, `--color-card`, `--color-ink`,
+  `--color-ink-2`, `--color-muted`, `--color-rule`.
+- Accent and states: `--color-accent` (red), `--color-accent-soft`, `--color-accent-ink`, `--color-focus`,
+  `--color-highlight` (yellow, also used by `::selection`).
+- Extra palette hues: `--color-cyan` (`#00d1ea`), `--color-pink` (`#ff2e88`), `--color-highlight`
+  (`#ffe14d`). In dark mode tag tints use low-opacity `color-mix` to keep text readable.
 
-Mapa de color de etiquetas (fondo tintado + borde de la misma gama, texto en tinta):
+Tag colour map (tinted background + border of the same hue, ink text):
 
-| Etiqueta | Color |
+| Tag | Colour |
 | --- | --- |
-| `ia` | tinte cian |
-| `llms` | tinte rojo |
-| `infraestructura` | tinte amarillo |
-| `homelab` | tinte rosa |
-| `seguridad` | tinte tinta |
-| cualquier otra | neutro (`--color-paper-2` / `--color-rule`) |
+| `ia` | cyan tint |
+| `llms` | red tint |
+| `infraestructura` | yellow tint |
+| `homelab` | pink tint |
+| `seguridad` | ink tint |
+| anything else | neutral (`--color-paper-2` / `--color-rule`) |
 
-El mapa se define con atributos `data-tag` en `Tags.astro`/`global.css`; una etiqueta nueva desconocida cae al neutro sin tocar código.
+The map is defined through `data-tag` attributes in `Tags.astro`/`global.css`; an unknown new tag falls back
+to neutral with no code change.
 
-Las etiquetas son **solo metadatos internos** (frontmatter, categorías del RSS, editor): no hay páginas de tags ni chips clicables en producción. El sitio público es estrictamente cronológico, del post más reciente al más antiguo. Para consultas por tag, usa los `.md` del repo o la API del editor (`GET /api/posts`).
+Tags are **internal metadata only** (frontmatter, RSS categories, database): there are no tag pages or
+clickable chips in production. The public site is strictly chronological, newest post first. To query by
+tag, use the editor API (`GET /api/posts`) or the SQLite database `/data/blog.db`.
 
-## Imágenes y portada
+## Images and covers
 
-Las imágenes de los posts se suben desde el editor privado (`/admin/`, ver SPEC-7):
+Post images are uploaded from the private editor (`/admin/`, see SPEC-7):
 
-- **Subir una portada**: en el campo **Portada** del formulario, pulsa **Subir portada** (PNG/JPG/WebP) o escribe una ruta `/uploads/...` o `/covers/...`. El campo se guarda como `cover` en el frontmatter y alimenta la tarjeta, la cabecera del artículo y `og:image`. Se recomienda PNG/JPG de **1200×630** (16:9).
-- **Insertar una imagen en el cuerpo**: pulsa **Insertar imagen** bajo el contenido, elige un archivo (o escribe una URL `/uploads/...`), añade el texto alternativo y, si quieres, un pie de texto. El editor inserta el Markdown en el cursor.
-- **Dónde viven**: los archivos se guardan en `/data/uploads/` (fuera de git, dentro del volumen `./data:/data` del stack) y nginx los sirve directamente y sin autenticación en `/uploads/<archivo>`. No se sirven desde `public/`, así que no hace falta reconstruir la imagen para publicarlos.
-- **Límites**: tipos permitidos PNG, JPEG, WebP, GIF y SVG; tamaño máximo **5 MB** por archivo. El servidor comprueba el `Content-Type`, los magic bytes y el tamaño antes de escribir el archivo de forma atómica con un nombre único.
-- **Pie de imagen**: en Markdown, `![alt](/uploads/x.png "pie de texto")` se renderiza como `<figure class="prose-figure"><img … loading="lazy" decoding="async"><figcaption>pie de texto</figcaption></figure>`. Las imágenes sin título (o dentro de un enlace) se renderizan como `<img>` normal con `loading="lazy"` y `decoding="async"`.
-- **og:image**: `ogImageFor` en `src/lib/posts.ts` devuelve `{ url, type }`. Sin portada usa `/og.png` (`image/png`); una portada `/covers/<name>.svg` usa `/og/<name>.png` si existe; una portada `/uploads/<file>.jpg|.jpeg|.png|.webp` se usa tal cual con su MIME (`image/jpeg`, `image/png`, `image/webp`); las portadas SVG (de `/uploads/` o cualquier otra) **nunca** se usan como `og:image` y caen a `/og.png` porque las redes sociales rechazan SVG. Otras rutas internas existentes en `public/` se usan con `image/png` por defecto.
-- **Aviso SVG**: subir SVG está permitido para imágenes del cuerpo, pero un SVG nunca será el `og:image` del post. Para la portada usa PNG/JPG/WebP (o un SVG en `/covers/` con su PNG homólogo en `public/og/`).
+- **Upload a cover**: in the **Portada** field, press **Subir portada** (PNG/JPG/WebP) or type an
+  `/uploads/...` or `/covers/...` path. The field is saved as `cover` in the frontmatter and feeds the card,
+  the article header and `og:image`. PNG/JPG at **1200×630** (16:9) is recommended.
+- **Insert an image in the body**: press **Insertar imagen**, pick a file (or type a URL
+  `/uploads/...`), add alt text and, optionally, a caption. The editor inserts the Markdown at the cursor.
+- **Where files live**: uploads go to `/data/uploads/` (outside git, inside the stack's `./data:/data`
+  volume) and nginx serves them directly, without authentication, at `/uploads/<file>`. They are not served
+  from `public/`, so no image rebuild is needed to publish them.
+- **Limits**: allowed types PNG, JPEG, WebP, GIF and SVG; maximum **5 MB** per file. The server checks
+  `Content-Type`, magic bytes and size, then writes atomically with a unique name.
+- **Captions**: in Markdown, `![alt](/uploads/x.png "caption")` renders as
+  `<figure class="prose-figure"><img … loading="lazy" decoding="async"><figcaption>caption</figcaption></figure>`.
+  Images without a title (or inside a link) render as a plain `<img>` with `loading="lazy"` and
+  `decoding="async"`.
+- **og:image**: `ogImageFor` in `src/lib/posts.ts` returns `{ url, type }`. No cover → `/og.png`
+  (`image/png`); a `/covers/<name>.svg` cover → `/og/<name>.png` if it exists; a
+  `/uploads/<file>.jpg|.jpeg|.png|.webp` cover is used as-is with its MIME; SVG covers from anywhere
+  **never** become `og:image` and fall back to `/og.png` because social networks reject SVG. Other existing
+  internal `public/` paths default to `image/png`.
+- **SVG caveat**: uploading SVG is allowed for body images, but an SVG will never be the post's `og:image`.
+  Use PNG/JPG/WebP for covers (or an SVG in `/covers/` with its matching PNG in `public/og/`).
 
-## Probar en local
+## Local testing
 
-Requiere Node 22 o superior.
+Requires Node 22 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-El servidor de desarrollo queda disponible en `http://localhost:4321`. Para comprobar la build de producción:
+The dev server is available at `http://localhost:4321`. To check the production build:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-La build genera `dist/` con las páginas estáticas, el RSS, `robots.txt` y el sitemap.
+The build writes `dist/` with the static pages, RSS, `robots.txt` and sitemap.
 
-## Editor privado en `/admin`
+## Private editor at `/admin`
 
-El sitio publicado sigue siendo 100 % estático (Astro + nginx), pero el contenedor incluye un editor privado con contraseña en **https://blog.chewi.dev/admin** para escribir y publicar sin reconstruir ni reiniciar el contenedor.
+The published site is still fully static (Astro + nginx), but the container also ships a password-protected
+editor at **https://blog.chewi.dev/admin** to write and publish without rebuilding or restarting the
+container.
 
-- **Configurar la contraseña** (una vez, en el host, con el contenedor `blog-web` levantado):
+- **Set the password** (once, on the host, with the `blog-web` container running):
 
   ```bash
   cd /opt/homelab/stacks/blog
   ./set-password.sh
-  # equivale a: docker exec -it blog-web python3 /srv/editor/set_password.py
+  # equivalent to: docker exec -it blog-web python3 /srv/editor/set_password.py
   ```
 
-  Pide la contraseña sin eco y escribe `/data/editor/password.hash` (`scrypt` n=2^14, r=8, p=1, sal aleatoria de 16 bytes). Si aún no existe, `/api/login` responde 503 indicando cómo definirla. La cookie de sesión `blog_sid` es HttpOnly/Secure/SameSite=Lax (30 días) y se firma con HMAC-SHA256 usando `/data/editor/secret.key`. Los secretos viven solo en `data/` en el host, nunca en git.
+  It prompts for the password without echo and writes `/data/editor/password.hash` (`scrypt` n=2^14, r=8,
+  p=1, random 16-byte salt). If it does not exist yet, `/api/login` answers 503 explaining how to set it.
+  The session cookie `blog_sid` is HttpOnly/Secure/SameSite=Lax (30 days) and signed with HMAC-SHA256 using
+  `/data/editor/secret.key`. Secrets live only in `data/` on the host, never in git.
 
-- **Escribir y publicar**: entra en `/admin/`, pulsa **Nuevo post** (o elige un post del repo, que aparece con el chip **del repo**; al guardarlo se crea una copia en `/data/posts/<slug>.md` que sombrea al original). Rellena título, slug, fecha, **Idioma** (`es`/`en`), **Traducción de** (slug del original en español, solo para `en`; sugiere los slugs ES existentes), descripción, etiquetas, borrador y Markdown. La lista muestra un badge `ES`/`EN`. Al guardar se escribe `lang` siempre y `translationOf` solo cuando está presente y el idioma es `en`; la build comprueba `en/blog/<slug>/index.html` para posts en inglés. **Guardar** (Ctrl/Cmd+S) hace `PUT /api/post` y lanza la build en segundo plano; **Publicar** hace `POST /api/publish`; **Eliminar** borra la copia del editor (nunca los originales del repo). La barra inferior muestra `Estado:` y `Último despliegue:` y se refresca cada 2 s hasta que la build termina.
+- **Write and publish**: open `/admin/`, press **Nuevo post** or pick one from the list; every post lives in
+  `/data/blog.db` (SQLite) and carries the `bd` chip. Fill in title, slug, date, **Idioma** (`es`/`en`),
+  **Traducción de** (Spanish original slug, `en` only; suggests existing ES slugs), description, tags, draft
+  and Markdown. The list shows an `ES`/`EN` badge. Saving always writes `lang` and writes `translationOf`
+  only when present and the language is `en`; the build checks `en/blog/<slug>/index.html` for English posts.
+  **Guardar** (Ctrl/Cmd+S) calls `PUT /api/post` and triggers the background build; **Publicar** calls
+  `POST /api/publish`; **Eliminar** deletes any post (soft delete in the database, copy kept in
+  `post_revisions`). `/data/posts/` remains only as a legacy copy: imported once at boot and never read or
+  copied into builds again. The bottom bar shows `Estado:` and `Último despliegue:` and refreshes every 2 s
+  until the build finishes.
 
-- **Publicación en caliente**: la API (`app-src/editor/server.py`, Python 3 stdlib, solo escucha en `127.0.0.1:8096`) encola la build en un hilo que sincroniza `/data/posts/*.md` sobre `/app/src/content/blog/` (partiendo de la copia limpia del repo en `/srv/repo-blog/`), ejecuta `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` sin `npm install`, copia el resultado a `/data/site/build-<ts>/`, verifica las rutas clave y cambia el symlink `/data/site/current` de forma atómica. nginx usa `root /data/site/current;`, así que la build nueva se sirve al instante sin reiniciar el contenedor. Si la build falla (`state.json` → `error`), la build anterior sigue live. Los borradores se listan en el editor pero Astro los excluye del sitio público.
+- **Hot publishing**: the API (`editor/server.py`, Python 3 stdlib, listening only on `127.0.0.1:8096`)
+  queues the build on a thread that regenerates `/app/src/content/blog/` with one `<slug>.md` per active post
+  in `/data/blog.db` (removing previous `.md` files), runs
+  `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` without `npm install`, copies the
+  result to `/data/site/build-<ts>/`, checks the key routes and swaps the `/data/site/current` symlink
+  atomically. nginx uses `root /data/site/current;`, so the new build is served immediately without
+  restarting the container. If the build fails (`state.json` → `error`), the previous build stays live.
+  Drafts are listed in the editor but Astro excludes them from the public site.
 
-- **Rollback**: las builds anteriores quedan en `/data/site/build-<ts>/`; basta `ln -sfn build-<ts-anterior> /data/site/current` (en el host sobre `data/site/current` o con `docker exec blog-web ...`). El volumen `./data:/data` del stack conserva todo aunque se reconstruya la imagen.
+- **Rollback**: previous builds stay in `/data/site/build-<ts>/`; just
+  `ln -sfn build-<previous-ts> /data/site/current` (on the host over `data/site/current` or via
+  `docker exec blog-web ...`). The stack's `./data:/data` volume keeps everything even if the image is
+  rebuilt.
 
-- **Seguridad**: slug validado (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) y comprobación de contención con `realpath`, cuerpos JSON ≤ 300 KB y `Content-Type: application/json` obligatorio (415 si no), rate limit de 5 intentos fallidos de login por IP y 15 minutos (429 con `Retry-After`), `subprocess.run` con lista de argumentos y `shell=False`, sin `eval`/`exec`. nginx añade `X-Robots-Tag: noindex, nofollow` y `Cache-Control: no-store` en `/api`, y una CSP estricta para `/admin` (JS/CSS externos, sin inline); las páginas públicas mantienen su estructura y su CSP de Astro.
+- **Security**: slug validated (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) and containment checked with `realpath`, JSON
+  bodies ≤ 300 KB and mandatory `Content-Type: application/json` (415 otherwise), login rate limit of 5
+  failed attempts per IP per 15 minutes (429 with `Retry-After`), `subprocess.run` with an argument list and
+  `shell=False`, no `eval`/`exec`. nginx adds `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store`
+  on `/api`, and a strict CSP for `/admin` (external JS/CSS, no inline); public pages keep their structure
+  and Astro's CSP.
 
-- **Archivos del editor**: `editor/server.py`, `editor/publish.py`, `editor/set_password.py` (imagen: `/srv/editor/`) y `admin/index.html`, `admin/editor.css`, `admin/editor.js` (imagen: `/usr/share/nginx/admin/`). `entrypoint.sh` prepara `/data`, arranca la API en segundo plano y ejecuta nginx en primer plano.
+- **Editor files**: `editor/server.py`, `editor/publish.py`, `editor/set_password.py` (image:
+  `/srv/editor/`) and `admin/index.html`, `admin/editor.css`, `admin/editor.js` (image:
+  `/usr/share/nginx/admin/`). `entrypoint.sh` prepares `/data`, starts the API in the background and execs
+  nginx in the foreground.
 
-## Desplegar
+## Deploying
 
-El despliegue de cambios de código sigue el flujo del repositorio: se hace commit y `git push` a GitHub, y el servidor lo detecta, reconstruye la imagen Docker y reemplaza el contenedor. Los posts escritos en `/admin` ya **no necesitan** este flujo: se guardan en `/data/posts/` y se publican en caliente.
+Code changes follow the repository flow: commit and `git push` to GitHub, then the server rebuilds the
+Docker image and replaces the container. Posts written in `/admin` **no longer** need this flow: they live in
+`/data/blog.db` (SQLite) and are published hot.
 
 ```bash
 git add .
-git commit -m "Nuevo post: ..."
+git commit -m "New post: ..."
 git push
 ```
 
-La imagen se construye con el `Dockerfile` incluido (`node:22-alpine` para compilar y `nginx:1.30-alpine` como runtime, ambas fijadas por digest). La etapa de build instala con `npm ci --ignore-scripts`; en la imagen final quedan nginx, python3, node (copiado del build), `/app` (fuentes + `node_modules`), `/srv/repo-blog`, `/srv/editor`, `/usr/share/nginx/admin` y `dist/` inicial en `/usr/share/nginx/html`. `nginx.conf` aplica gzip, caché por tipo de archivo, cabeceras de seguridad (CSP con los hashes que genera Astro en las páginas públicas, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`, la página 404 propia y `try_files`, además de `/admin/` y el proxy `/api/` → `127.0.0.1:8096`. El dominio canónico se define en `astro.config.mjs` (`https://blog.chewi.dev`) y se puede sobrescribir con la variable `SITE_URL` en la build; el build falla si `SITE_URL` no es un origen `https://` válido.
+The image is built with the included `Dockerfile` (`node:22-alpine` to build and `nginx:1.30-alpine` as
+runtime, both pinned by digest). The build stage installs with `npm ci --ignore-scripts`; the final image
+keeps nginx, python3, node (copied from the build), `/app` (sources + `node_modules`), `/srv/editor`,
+`/usr/share/nginx/admin` and the initial `dist/` in `/usr/share/nginx/html`. `nginx.conf` applies gzip,
+per-type caching, security headers (CSP with Astro's page script/style hashes on public pages,
+`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `server_tokens off`,
+the custom 404 page and `try_files`, plus `/admin/` and the `/api/` proxy → `127.0.0.1:8096`. The canonical
+domain is set in `astro.config.mjs` (`https://blog.chewi.dev`) and can be overridden with the `SITE_URL`
+build variable; the build fails if `SITE_URL` is not a valid `https://` origin.
 
-## Publicar en un solo comando
+## One-command publish
 
 ```bash
-npm run publicar -- "mi-post"
-# sin argumento usa el mensaje "post: actualización del blog"
+npm run publicar -- "my-post"
+# without an argument it uses "post: actualización del blog"
 npm run publicar
 ```
 
-El script `scripts/publicar.mjs` hace todo el flujo:
+`scripts/publicar.mjs` runs the whole flow:
 
-1. Comprueba que el directorio es un repo git, está en la rama `main`, no hay conflictos ni operaciones a medias y hay cambios que publicar.
-2. Ejecuta `npm run build`.
-3. Hace `git add -A`, commit con mensaje `post: <mensaje>` (o `post: actualización del blog` si no pasas argumento) y `git push origin main`.
-4. Sincroniza `src/` y `public/` con `rsync` y copia `astro.config.mjs`, `Dockerfile`, `nginx.conf`, `package.json`, `package-lock.json`, `tsconfig.json`, `.dockerignore`, `README.md`, `SPEC.md` y `SPEC-2.md` a `/opt/homelab/stacks/blog/app-src/`.
-5. Sube la etiqueta `blog-web:1.0.N` en `/opt/homelab/stacks/blog/compose.yml` y ejecuta `docker compose build` y `docker compose up -d` en `/opt/homelab/stacks/blog`.
-6. Hace `curl` a `http://127.0.0.1:8085/` e imprime el estado HTTP.
+1. Checks the directory is a git repo, on branch `main`, with no conflicts, no half-finished git operation
+   and something to publish.
+2. Runs `npm run build`.
+3. Runs `git add -A`, commits with `post: <message>` (or `post: actualización del blog` with no argument) and
+   `git push origin main`.
+4. Syncs `src/` and `public/` with `rsync` and copies `astro.config.mjs`, `Dockerfile`, `nginx.conf`,
+   `package.json`, `package-lock.json`, `tsconfig.json`, `.dockerignore`, `README.md` and the `SPEC*.md`
+   files into `/opt/homelab/stacks/blog/app-src/`.
+5. Bumps the `blog-web:1.0.N` tag in `/opt/homelab/stacks/blog/compose.yml` and runs `docker compose build`
+   and `docker compose up -d` in `/opt/homelab/stacks/blog`.
+6. Curls `http://127.0.0.1:8085/` and prints the HTTP status.
 
-Cualquier fallo detiene el proceso con un error visible. `publicar.mjs` solo sincroniza `src/` y `public/` y los archivos de configuración a `app-src/`; el volumen `data/` del stack (posts del editor, contraseña, builds y estado) queda fuera y no se toca. Las especificaciones que guían el proyecto están en `SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md`, `SPEC-5.md` y `SPEC-7.md`.
+Any failure stops the process with a visible error. `publicar.mjs` only syncs `src/`, `public/`, `admin/`,
+`editor/` and the configuration files into `app-src/`; the stack's `data/` volume (database, password,
+builds and state) stays out of it and is never touched. The specifications that drive the project are
+`SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md`, `SPEC-5.md`, `SPEC-7.md`, `SPEC-8.md` and `SPEC-9.md`.
 
-## Estructura
+## Structure
 
 ```
-├── public/                  favicon.svg, og.png, iconos, manifest, og/ y covers/
-├── scripts/nuevo-post.mjs   generador de posts desde la CLI
-├── scripts/og-covers.sh     rasteriza portadas SVG a PNG 1200x630 en public/og/
-├── scripts/publicar.mjs     publicar, sincronizar y desplegar en un comando
-├── editor/                  API del editor privado (Python 3 stdlib)
-│   ├── server.py            HTTP 127.0.0.1:8096, auth, rate limit, rutas /api/*
-│   ├── publish.py           sincronización de posts, build Astro y swap atómico
-│   └── set_password.py      genera /data/editor/password.hash (scrypt)
-├── admin/                   UI del editor (/usr/share/nginx/admin/)
-├── entrypoint.sh            arranque: /data, API en background, nginx
-├── SPEC.md                  especificación inicial del blog
-├── SPEC-2.md                especificación de portadas y color
-├── SPEC-3.md                especificación del editor privado
-├── SPEC-4.md                especificación de archivo y tema
-├── SPEC-5.md                especificación de SEO, bilingüe y datos estructurados
-├── SPEC-7.md                especificación de imágenes, portada y pie de texto
+├── public/                  favicon.svg, og.png, icons, manifest, og/ and covers/
+├── scripts/nuevo-post.mjs   CLI post generator
+├── scripts/og-covers.sh     rasterizes SVG covers to 1200x630 PNG in public/og/
+├── scripts/publicar.mjs     publish, sync and deploy in one command
+├── editor/                  private editor API (Python 3 stdlib)
+│   ├── server.py            HTTP 127.0.0.1:8096, auth, rate limit, /api/* routes
+│   ├── publish.py           SQLite posts, Astro build and atomic swap
+│   └── set_password.py      writes /data/editor/password.hash (scrypt)
+├── admin/                   editor UI (/usr/share/nginx/admin/)
+├── entrypoint.sh            startup: /data, background API, nginx
+├── SPEC.md                  initial blog specification
+├── SPEC-2.md                covers and colour specification
+├── SPEC-3.md                private editor specification
+├── SPEC-4.md                archive and theme specification
+├── SPEC-5.md                SEO, bilingual and structured data specification
+├── SPEC-7.md                images, cover and caption specification
+├── SPEC-8.md                light editor and live preview specification
+├── SPEC-9.md                SQLite post storage specification
 ├── src/
 │   ├── components/          Header, Footer, PostCard, PostView, Prose, Tags, ThemeToggle
-│   ├── content/blog/        posts en Markdown
-│   ├── content.config.ts    esquema y colección de blog
-│   ├── data/site.ts         nombre, descripciones, intros y enlaces
-│   ├── layouts/Base.astro   HTML base, SEO, JSON-LD, tema y barra de progreso
-│   ├── lib/i18n.ts          diccionario tipado es/en y helper t(lang, key)
-│   ├── lib/posts.ts         carga, filtrado por idioma, fechas y og:image
-│   ├── lib/seo.ts           canonical, hreflang, URLs y JSON-LD
+│   ├── content/blog/        build-time Markdown output (generated from the database)
+│   ├── content.config.ts    blog collection and schema
+│   ├── data/site.ts         name, descriptions, intros and links
+│   ├── layouts/Base.astro   base HTML, SEO, JSON-LD, theme and progress bar
+│   ├── lib/i18n.ts          typed es/en dictionary and t(lang, key) helper
+│   ├── lib/posts.ts         loading, language filtering, dates and og:image
+│   ├── lib/seo.ts           canonical, hreflang, URLs and JSON-LD
 │   ├── pages/               ES: /, /blog/, /blog/[slug]/, /archivo/, /about/, /404,
 │   │                        /rss.xml, /robots.txt; EN: /en/, /en/blog/,
 │   │                        /en/blog/[slug]/, /en/about/, /en/rss.xml
-│   └── styles/global.css    estilos globales y tokens de color
+│   └── styles/global.css    global styles and colour tokens
 ├── astro.config.mjs
 ├── Dockerfile
 ├── nginx.conf
 └── package.json
 ```
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 | --- | --- |
-| `npm run dev` | Inicia el servidor de desarrollo |
-| `npm run build` | Genera el sitio estático en `dist/` |
-| `npm run preview` | Sirve la build de producción en local |
-| `npm run nuevo-post -- "Título"` | Crea un post nuevo con frontmatter base |
-| `npm run publicar -- "mensaje"` | Construye, commitea, pushea, sincroniza y despliega el blog |
-| `/admin` (navegador) | Editor privado: escribir, guardar y publicar posts en caliente |
+| `npm run dev` | Starts the development server |
+| `npm run build` | Generates the static site in `dist/` |
+| `npm run preview` | Serves the production build locally |
+| `npm run nuevo-post -- "Title"` | Scaffolds a Markdown post file with base frontmatter |
+| `npm run publicar -- "message"` | Builds, commits, pushes, syncs and deploys the blog |
+| `/admin` (browser) | Private editor: write, save and publish posts hot |
 
-## Notas de diseño
+## Design notes
 
-- Sin fuentes externas ni peticiones a CDN: solo stack de fuentes del sistema y un script mínimo para el tema y la barra de lectura.
-- Tema claro por defecto siempre (no se consulta `prefers-color-scheme`); solo cambia a oscuro si la persona lo activa con el botón. La elección se guarda en `localStorage['theme']` y se aplica antes del primer pintado.
-- Columna de lectura de 720px, accesible, con enlaces de foco visibles, enlace para saltar al contenido y soporte de `prefers-reduced-motion`.
+- No external fonts and no CDN requests: only the system font stack and a minimal theme/reading-progress
+  script.
+- Light theme is always the default (never reads `prefers-color-scheme`); it only switches to dark when the
+  visitor clicks the toggle. The choice is stored in `localStorage['theme']` and applied before first paint.
+- 720px reading column, accessible, with visible focus links, a skip-to-content link and
+  `prefers-reduced-motion` support.

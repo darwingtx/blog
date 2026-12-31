@@ -25,8 +25,6 @@ COPY --from=build /app/package.json /app/astro.config.mjs /app/tsconfig.json /ap
 COPY --from=build /app/node_modules /app/node_modules
 COPY --from=build /app/src /app/src
 COPY --from=build /app/public /app/public
-# Copia limpia de los posts del repo para que cada publish parta de los originales.
-COPY --from=build /app/src/content/blog /srv/repo-blog
 
 # Sitio inicial servido por nginx como fallback/default.
 COPY --from=build /app/dist /usr/share/nginx/html

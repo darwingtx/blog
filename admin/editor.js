@@ -545,7 +545,6 @@
   const state = {
     posts: [],
     currentSlug: null,
-    currentSource: null,
     extraLines: [],
     slugTouched: false,
     dirty: false,
@@ -597,9 +596,7 @@
   }
 
   function updateDeleteButton() {
-    const isRepo = state.currentSource === 'repo';
-    deleteBtn.disabled = !state.currentSlug || isRepo;
-    deleteBtn.title = isRepo ? 'Los posts del repo se editan como copia en el editor' : '';
+    deleteBtn.disabled = !state.currentSlug;
   }
 
   function syncTranslationField() {
@@ -970,17 +967,10 @@
         draftChip.textContent = 'borrador';
         meta.appendChild(draftChip);
       }
-      if (post.source === 'repo') {
-        const repoChip = document.createElement('span');
-        repoChip.className = 'chip chip-repo';
-        repoChip.textContent = 'del repo';
-        meta.appendChild(repoChip);
-      } else {
-        const editorChip = document.createElement('span');
-        editorChip.className = 'chip';
-        editorChip.textContent = 'editor';
-        meta.appendChild(editorChip);
-      }
+      const sourceChip = document.createElement('span');
+      sourceChip.className = 'chip';
+      sourceChip.textContent = 'bd';
+      meta.appendChild(sourceChip);
       button.appendChild(meta);
 
       button.addEventListener('click', () => {
@@ -1011,10 +1001,8 @@
       window.alert((result.data && result.data.error) || 'No se pudo cargar el post.');
       return;
     }
-    const post = state.posts.find((item) => item.slug === slug);
     const parsed = parseRaw(result.data.raw || '');
     state.currentSlug = slug;
-    state.currentSource = post ? post.source : 'editor';
     state.extraLines = parsed.extraLines;
     state.slugTouched = true;
 
@@ -1043,7 +1031,6 @@
       return;
     }
     state.currentSlug = null;
-    state.currentSource = null;
     state.extraLines = [];
     state.slugTouched = false;
     titleInput.value = '';
@@ -1251,7 +1238,6 @@
       }
       setDirty(false);
       state.currentSlug = result.data.slug || slug;
-      state.currentSource = 'editor';
       state.slugTouched = true;
       refreshCoverPreview();
       updateDeleteButton();
@@ -1290,7 +1276,7 @@
   });
 
   deleteBtn.addEventListener('click', async () => {
-    if (!state.currentSlug || state.currentSource === 'repo') return;
+    if (!state.currentSlug) return;
     const slug = state.currentSlug;
     if (!window.confirm(`¿Eliminar el post "${titleInput.value.trim() || slug}"?`)) {
       return;
