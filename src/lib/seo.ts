@@ -42,8 +42,6 @@ const STATIC_PAIRS: Record<string, { es: string; en: string }> = {
   '/en/': { es: '/', en: '/en/' },
   '/blog/': { es: '/blog/', en: '/en/blog/' },
   '/en/blog/': { es: '/blog/', en: '/en/blog/' },
-  '/about/': { es: '/about/', en: '/en/about/' },
-  '/en/about/': { es: '/about/', en: '/en/about/' },
 };
 
 export function pageAlternates(pathname: string, lang: Lang, base: string = site.url): Alternate[] {
@@ -178,16 +176,3 @@ export function breadcrumbJsonLd(post: Post, canonical: string): Record<string, 
   };
 }
 
-export function aboutJsonLd(lang: Lang, canonical: string): Record<string, unknown> {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'ProfilePage',
-    url: canonical,
-    inLanguage: schemaLanguageByLang[lang],
-    name: lang === 'en' ? 'About me' : 'Sobre mí',
-    mainEntity: {
-      ...personJsonLd(),
-      description: lang === 'en' ? site.descriptionEn : site.description,
-    },
-  };
-}
