@@ -15,7 +15,7 @@ RUN npm run build
 # 2) Runtime: nginx + python3 (API del editor) + node (rebuilds en caliente).
 # Rama estable 1.30; la 1.27 no recibe parches de seguridad desde junio de 2025.
 FROM nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
-RUN apk add --no-cache python3 libstdc++
+RUN apk add --no-cache python3 libstdc++ py3-psycopg libpq
 
 # Node 22 autónomo (binario musl) para reconstruir Astro desde el editor.
 COPY --from=build /usr/local/bin/node /usr/bin/node

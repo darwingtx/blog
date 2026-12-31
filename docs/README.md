@@ -12,7 +12,7 @@ The front door for the project is the root [`README.md`](../README.md). It cover
 ## Naming rule for new documents
 
 - Put new specifications in `docs/specs/` using the pattern `docs/specs/00NN-kebab-case-title.md`.
-- Use a four-digit, zero-padded number. The next free number is **0013**.
+- Use a four-digit, zero-padded number. The next free number is **0014**.
 - Create one file per non-trivial change.
 - Never rewrite a shipped spec. If a decision changes, add a new numbered spec instead.
 
