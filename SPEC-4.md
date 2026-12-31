@@ -1,26 +1,25 @@
-# SPEC-4 — Histórico cronológico sin tags en producción + tema claro por defecto
+# SPEC-4 — Chronological archive without tags in production + light theme by default
 
-Cambios pedidos por Darwin (29-dic-26):
+Changes requested by Darwin (29-Dec-26):
 
-1. El blog público es un histórico cronológico puro: del post más reciente al más antiguo. Sin páginas de tags,
-   sin filtros, sin links de tags.
-   - Eliminar la ruta `/tags/[tag]/`.
-   - Los chips de etiquetas se muestran como texto estático (`<span class="tag-chip">`), sin `href`, sin hover de
-     enlace.
-   - `tags` sigue en el frontmatter, en el schema (`content.config.ts`), en el RSS (`categories`) y en la API del
-     editor (`GET /api/posts`): es clasificación interna para consultas futuras.
-2. Tema claro por defecto siempre. El script de `<head>` ignora `prefers-color-scheme`: solo es oscuro si
-   `localStorage['theme'] === 'dark'` (elección explícita de la persona con el botón). `theme-color` único en claro.
+1. The public blog is a pure chronological archive: from the newest post to the oldest. No tag pages,
+   no filters, no tag links.
+   - Remove the `/tags/[tag]/` route.
+   - Tag chips are rendered as static text (`<span class="tag-chip">`), with no `href`, no link hover.
+   - `tags` stays in the frontmatter, in the schema (`content.config.ts`), in the RSS feed (`categories`) and in
+     the editor API (`GET /api/posts`): it is internal classification for future queries.
+2. Light theme by default, always. The `<head>` script ignores `prefers-color-scheme`: it is dark only if
+   `localStorage['theme'] === 'dark'` (explicit choice by the person using the button). A single `theme-color`, light.
 
-Criterios de aceptación:
-- `npm run build` sin errores; `dist/` sin `tags/`; cero `href="/tags/` en el HTML.
-- El HTML servido contiene `dataset.theme = stored === 'dark' ? 'dark' : 'light'` y ningún `prefers-color-scheme`.
-- El toggle sigue funcionando y persiste la preferencia; con `localStorage` limpio (y un SO en oscuro) la página
-  carga en claro.
-## Fix de despliegue encontrado al verificar
+Acceptance criteria:
+- `npm run build` with no errors; `dist/` with no `tags/`; zero `href="/tags/` in the HTML.
+- The served HTML contains `dataset.theme = stored === 'dark' ? 'dark' : 'light'` and no `prefers-color-scheme`.
+- The toggle still works and persists the preference; with a clean `localStorage` (and an OS in dark mode) the page
+  loads in light.
+## Deployment fix found while verifying
 
-`/data/site/current` conservaba la build de la imagen anterior tras `docker compose up` de una imagen nueva
-(el entrypoint solo copiaba `build-initial` si no había `current`), así que el código nuevo no llegaba al sitio.
-Ahora `server.py` dispara `publish.manager.trigger()` al arrancar (reconstruye con el código de la imagen + los
-posts de `/data/posts` en ~8 s y hace el swap atómico), y `_prune_builds()` deja solo la build actual y 2
-anteriores en `/data/site`.
+`/data/site/current` kept the build from the previous image after `docker compose up` of a new image
+(the entrypoint only copied `build-initial` when there was no `current`), so the new code never reached the site.
+Now `server.py` fires `publish.manager.trigger()` on startup (it rebuilds with the image's code + the posts from
+`/data/posts` in ~8 s and does the atomic swap), and `_prune_builds()` leaves only the current build and 2
+previous ones in `/data/site`.

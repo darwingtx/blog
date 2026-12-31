@@ -1,4 +1,4 @@
-# SPEC-7 — Editor: subir imágenes, portada y pie de texto
+# SPEC-7 — Editor: uploading images, cover and text caption
 
 Repo: `darwingtx/blog` (Astro 7 + TypeScript static site + private editor in Python stdlib). Work ONLY in this
 worktree. Do NOT commit, push, run docker/compose or scripts/publicar.mjs. Run the checks at the end and report
@@ -20,7 +20,7 @@ the real output.
   `/covers/<name>.svg` → `/og/<name>.png` (rasterized) else `/og.png`. `public/` is baked into the image, so
   anything under `public/` needs a rebuild — that is why uploads MUST live under `/data/uploads` and be served
   by nginx from there, not from `public/`.
-- The public site is chronological, Spanish default + `/en/` subtree, light theme default, Hallmark CSS (never
+- The public site is chronological, Spanish by default with an `/en/` subtree, light theme by default, Hallmark CSS (never
   minify CSS, never edit the stamp, `node /home/chewi/build/hallmark/skills/hallmark/scripts/sloplint.mjs dist`
   must stay at 0 FAIL). Tags are internal only (not rendered as links).
 - Do NOT add third-party dependencies (no npm packages, no multipart parser lib, no `cgi` module).
@@ -97,7 +97,7 @@ Goal: Markdown `![alt](/uploads/x.png "texto del pie")` renders as
   { margin: 0; }` (the figure already carries the vertical margin; the generic `.prose img` margin would double
   it), ensure the image inside the figure keeps the border/radius look of `.prose img` (`width: auto`,
   `max-width: 100%`, `height: auto`), and style `figcaption` to read as a caption: muted, `--text-sm`, ~max-width
-  readable, no italic walls; keep the Hallmark aesthetic (tokens only, no new colors). sloplint must stay 0 FAIL.
+  readable, no walls of italics; keep the Hallmark aesthetic (tokens only, no new colors). sloplint must stay 0 FAIL.
 - Existing posts (no `title` in image syntax) must render byte-identical to before except the added
   `loading="lazy" decoding="async"` attributes.
 
@@ -105,14 +105,14 @@ Goal: Markdown `![alt](/uploads/x.png "texto del pie")` renders as
 
 All UI text in Spanish. No inline JS/CSS (strict CSP). Keep the existing style classes (`btn`, `field`, …).
 
-- **Portada** (in the meta grid, wide field): a text input `#f-cover` (placeholder `/uploads/... o /covers/...`)
+- **Cover** (in the meta grid, wide field): a text input `#f-cover` (placeholder `/uploads/... o /covers/...`)
   + `<datalist id="uploads-list">` populated from `GET /api/uploads` (value = `/uploads/<name>`, label = name),
   + a file input (`id="f-cover-file"`, `accept="image/png,image/jpeg,image/webp"`, hidden, triggered by a button
   "Subir portada"), a small preview `<img id="f-cover-preview">` (hidden when empty), and a "Quitar" button
   (`#f-cover-clear`) that clears the field. Uploading uses `/api/upload` (fetch raw body) and sets `#f-cover`
   to the returned `url` + refreshes preview + datalist. Hint text: "PNG/JPG 1200×630 recomendado; se usa como
   og:image al compartir".
-- **Cuerpo — insertar imagen con pie**: in the body field add a small toolbar row with a button "Insertar imagen"
+- **Body — insert image with caption**: in the body field add a small toolbar row with a button "Insertar imagen"
   that opens an inline panel (no `alert`/`prompt`; a `<details>`/hidden div inside the form) with: file input
   (`accept="image/*"`), "Texto alternativo (alt)" input, "Pie de texto (opcional)" input, and buttons
   "Insertar" / "Cancelar". "Insertar": uploads via `/api/upload` (shows progress text "Subiendo…" and errors in

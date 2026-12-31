@@ -59,8 +59,8 @@ schema: title (string, required), description (string, required, <= 200 chars),
 ## Post content requirements
 
 - At least 3 demo posts in SPANISH, real reading quality, ~500-900 words each, in `src/content/blog/`, with dates around December 2026 and one `draft: true` example (must not appear in the built HTML list but its page... careful: drafts excluded entirely).
-  1. `2026-12-20-llama-cpp-cluster-bajo-costo.md` — sobre su fork de llama.cpp + prima.cpp para servir LLMs en clústeres de bajo costo.
-  2. `2026-12-22-homelab-deployment-astro.md` — about self-hosting: Docker, Cloudflare Tunnel, cómo sirve chewi.dev desde su homelab.
+  1. `2026-12-20-llama-cpp-cluster-bajo-costo.md` — about his fork of llama.cpp + prima.cpp for serving LLMs on low-cost clusters.
+  2. `2026-12-22-homelab-deployment-astro.md` — about self-hosting: Docker, Cloudflare Tunnel, how he serves chewi.dev from his homelab.
   3. `2026-12-26-agentes-de-ia-en-produccion.md` — about putting AI agents in production, what breaks.
   4. `2026-12-18-borrador.md` with `draft: true` (excluded).
 - Tags in Spanish lowercase, no spaces (use hyphens): "infraestructura", "ia", "llms", "homelab", "seguridad".
@@ -69,7 +69,7 @@ schema: title (string, required), description (string, required, <= 200 chars),
 ## Writing workflow helper
 
 - `scripts/nuevo-post.mjs`: `node scripts/nuevo-post.mjs "Mi título"` creates `src/content/blog/YYYY-MM-DD-mi-titulo.md` with frontmatter skeleton + today's date; refuses to overwrite existing file; prints the path. No dependencies beyond node stdlib.
-- `README.md` (in Spanish) documenting: cómo escribir un post, cómo probar (`npm run dev`), cómo desplegar (git push → redeploy), estructura, comandos, y que es un subdominio de chewi.dev con estética propia.
+- `README.md` (in Spanish) documenting: how to write a post, how to test (`npm run dev`), how to deploy (git push → redeploy), structure, commands, and the fact that it is a subdomain of chewi.dev with its own aesthetic.
 
 ## SEO / meta
 
