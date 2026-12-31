@@ -22,22 +22,11 @@ const ARCHIVOS_COPIA = [
   'tsconfig.json',
   '.dockerignore',
   'README.md',
-  'SPEC.md',
-  'SPEC-2.md',
-  'SPEC-3.md',
-  'SPEC-4.md',
-  'SPEC-5.md',
-  'SPEC-7.md',
-  'SPEC-8.md',
-  'SPEC-9.md',
-  'SPEC-10.md',
-  'SPEC-11.md',
-  'SPEC-12.md',
   'entrypoint.sh',
 ];
 
 // Carpetas que se sincronizan con rsync (además de src/ y public/).
-const CARPETAS_RSYNC = ['admin/', 'editor/'];
+const CARPETAS_RSYNC = ['admin/', 'editor/', 'docs/'];
 
 const asunto = process.argv[2]?.trim();
 const mensajeCommit = asunto ? `post: ${asunto}` : 'post: actualización del blog';
