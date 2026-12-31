@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import PostCard from '../components/PostCard.astro';
 import { getPosts } from '../lib/posts';
+import { t } from '../lib/i18n';
 import { site } from '../data/site';
 import { absoluteUrl, homeJsonLd, pageAlternates } from '../lib/seo';
 
@@ -24,10 +25,14 @@ const canonical = absoluteUrl('/');
 
   <section class="post-section" aria-labelledby="posts-title">
     <h2 id="posts-title" class="section-head">Posts</h2>
-    <ul class="post-list">
-      {posts.map((post) => (
-        <li><PostCard post={post} lang="es" /></li>
-      ))}
-    </ul>
+    {posts.length === 0 ? (
+      <p class="post-empty">{t('es', 'postEmpty')}</p>
+    ) : (
+      <ul class="post-list">
+        {posts.map((post) => (
+          <li><PostCard post={post} lang="es" /></li>
+        ))}
+      </ul>
+    )}
   </section>
 </Base>

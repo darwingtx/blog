@@ -202,6 +202,12 @@ button:disabled {
   border-bottom: 0;
 }
 
+.post-empty {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
 .post-card {
   display: grid;
   grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);

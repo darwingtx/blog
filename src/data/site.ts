@@ -7,14 +7,14 @@ export const site = {
   name: siteUrl.host,
   author: 'Darwin Castaño',
   description:
-    'Blog de Darwin Castaño sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y homelab.',
+    'Blog personal de Darwin Castaño: aprendizajes, experiencias, proyectos, tecnología, ciencia, historia y cualquier cosa que tenga en mente.',
   descriptionEn:
-    'Blog by Darwin Castaño about infrastructure, AI, LLMs on commodity hardware, cybersecurity and homelab.',
+    "Darwin Castaño's personal blog: learnings, experiences, projects, technology, science, history and whatever else is on his mind.",
   url: siteUrl.origin,
   intro:
-    'Escribo sobre infraestructura, IA, LLMs en hardware común, ciberseguridad y lo que aprendo por el camino.',
+    'Escribo sobre mis aprendizajes, experiencias, proyectos, tecnología, ciencia, historia y cualquier cosa que tenga en mente.',
   introEn:
-    'I write about infrastructure, AI, LLMs on commodity hardware, cybersecurity and what I learn along the way.',
+    'I write about my learnings, experiences, projects, technology, science, history and whatever else is on my mind.',
   links: {
     main: 'https://chewi.dev',
     github: 'https://github.com/darwingtx',
