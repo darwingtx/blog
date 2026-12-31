@@ -101,7 +101,7 @@ All colours live in `src/styles/tokens.css` (no literal colours outside that fil
 
 ## Images and covers
 
-Post images are uploaded from the private editor (`/admin/`, see SPEC-7):
+Post images are uploaded from the private editor (`/admin/`, see `docs/specs/0007-image-uploads-cover-and-caption.md`):
 
 - **Upload a cover**: in the **Portada** field, press **Subir portada** (PNG/JPG/WebP) or type an
   `/uploads/...` or `/covers/...` path. The field is saved as `cover` in the frontmatter and feeds the card,
@@ -240,17 +240,23 @@ npm run publicar
 2. Runs `npm run build`.
 3. Runs `git add -A`, commits with `post: <message>` (or `post: actualización del blog` with no argument) and
    `git push origin main`.
-4. Syncs `src/` and `public/` with `rsync` and copies `astro.config.mjs`, `Dockerfile`, `nginx.conf`,
-   `package.json`, `package-lock.json`, `tsconfig.json`, `.dockerignore`, `README.md` and the `SPEC*.md`
-   files into `/opt/homelab/stacks/blog/app-src/`.
+4. Syncs `src/`, `public/`, `admin/`, `editor/` and `docs/` with `rsync --delete` and copies
+   `astro.config.mjs`, `Dockerfile`, `nginx.conf`, `package.json`, `package-lock.json`, `tsconfig.json`,
+   `.dockerignore`, `README.md` and `entrypoint.sh` into `/opt/homelab/stacks/blog/app-src/`.
 5. Bumps the `blog-web:1.0.N` tag in `/opt/homelab/stacks/blog/compose.yml` and runs `docker compose build`
    and `docker compose up -d` in `/opt/homelab/stacks/blog`.
 6. Curls `http://127.0.0.1:8085/` and prints the HTTP status.
 
 Any failure stops the process with a visible error. `publicar.mjs` only syncs `src/`, `public/`, `admin/`,
-`editor/` and the configuration files into `app-src/`; the stack's `data/` volume (database, password,
-builds and state) stays out of it and is never touched. The specifications that drive the project are
-`SPEC.md`, `SPEC-2.md`, `SPEC-3.md`, `SPEC-4.md`, `SPEC-5.md`, `SPEC-7.md`, `SPEC-8.md` and `SPEC-9.md`.
+`editor/`, `docs/` and the configuration files into `app-src/`; the stack's `data/` volume (database,
+password, builds and state) stays out of it and is never touched. The specifications that drive the
+project are `docs/specs/0001-initial-blog.md`, `docs/specs/0002-covers-and-colour.md`,
+`docs/specs/0003-private-editor.md`, `docs/specs/0004-chronological-archive-and-theme.md`,
+`docs/specs/0005-bilingual-seo-structured-data.md`,
+`docs/specs/0007-image-uploads-cover-and-caption.md`,
+`docs/specs/0008-light-editor-and-live-preview.md`, `docs/specs/0009-posts-in-sqlite.md`,
+`docs/specs/0010-editor-status-markdown-toolbar-no-public-tags.md`, `docs/specs/0011-author-card.md`
+and `docs/specs/0012-remove-about-redirect.md`.
 
 ## Structure
 
@@ -265,14 +271,21 @@ builds and state) stays out of it and is never touched. The specifications that 
 │   └── set_password.py      writes /data/editor/password.hash (scrypt)
 ├── admin/                   editor UI (/usr/share/nginx/admin/)
 ├── entrypoint.sh            startup: /data, background API, nginx
-├── SPEC.md                  initial blog specification
-├── SPEC-2.md                covers and colour specification
-├── SPEC-3.md                private editor specification
-├── SPEC-4.md                archive and theme specification
-├── SPEC-5.md                SEO, bilingual and structured data specification
-├── SPEC-7.md                images, cover and caption specification
-├── SPEC-8.md                light editor and live preview specification
-├── SPEC-9.md                SQLite post storage specification
+├── docs/                    project documentation (docs-as-code)
+│   ├── README.md            docs index, naming rule and old-to-new map
+│   ├── specs/               numbered feature specifications in chronological order
+│   │   ├── 0001-initial-blog.md
+│   │   ├── 0002-covers-and-colour.md
+│   │   ├── 0003-private-editor.md
+│   │   ├── 0004-chronological-archive-and-theme.md
+│   │   ├── 0005-bilingual-seo-structured-data.md
+│   │   ├── 0007-image-uploads-cover-and-caption.md
+│   │   ├── 0008-light-editor-and-live-preview.md
+│   │   ├── 0009-posts-in-sqlite.md
+│   │   ├── 0010-editor-status-markdown-toolbar-no-public-tags.md
+│   │   ├── 0011-author-card.md
+│   │   └── 0012-remove-about-redirect.md
+│   └── security-audit.md    security and code quality audit
 ├── src/
 │   ├── components/          Header, Footer, PostCard, PostView, AuthorCard, Prose, ThemeToggle
 │   ├── content/blog/        build-time Markdown output (generated from the database)
@@ -309,7 +322,8 @@ Every post page ends with `src/components/AuthorCard.astro`, an author card rend
 `src/components/PostView.astro` after the article body and the previous/next and back links. It is not
 included on index or archive pages. All of its content comes from the `site.author` block in
 `src/data/site.ts` (name, local photo `/avatar-darwin.webp`, localized alt text and bio, and the ordered
-links reusing `site.links`). The card uses only design tokens, has no inline styles or external requests,
+links reusing `site.links`: GitHub, LinkedIn, Instagram (`@chewi_dw`), chewi.dev and email; the footer also
+links GitHub and Instagram). The card uses only design tokens, has no inline styles or external requests,
 and adapts to light and dark themes and narrow mobile widths.
 
 ## Design notes
