@@ -57,9 +57,11 @@ redirects by IP, `Accept-Language` or cookies: the language switch is a visible,
 | `/` | `/en/` |
 | `/blog/` | `/en/blog/` |
 | `/blog/<slug>/` | `/en/blog/<slug>/` |
-| `/about/` | `/en/about/` |
 | `/rss.xml` | `/en/rss.xml` |
 | `/archivo/`, `/404` | — (Spanish only) |
+
+The blog has no About page: `/about/` and `/en/about/` (with or without the trailing slash) are 301-redirected
+to `https://chewi.dev/` by nginx.
 
 Lists are language-pure: `/` and `/blog/` only show `lang: "es"` posts; `/en/` and `/en/blog/` only show
 `lang: "en"` posts. English posts are written with `lang: "en"` and `translationOf: "<es-slug>"` when they
@@ -280,9 +282,9 @@ builds and state) stays out of it and is never touched. The specifications that 
 │   ├── lib/i18n.ts          typed es/en dictionary and t(lang, key) helper
 │   ├── lib/posts.ts         loading, language filtering, dates and og:image
 │   ├── lib/seo.ts           canonical, hreflang, URLs and JSON-LD
-│   ├── pages/               ES: /, /blog/, /blog/[slug]/, /archivo/, /about/, /404,
+│   ├── pages/               ES: /, /blog/, /blog/[slug]/, /archivo/, /404,
 │   │                        /rss.xml, /robots.txt; EN: /en/, /en/blog/,
-│   │                        /en/blog/[slug]/, /en/about/, /en/rss.xml
+│   │                        /en/blog/[slug]/, /en/rss.xml
 │   └── styles/global.css    global styles and colour tokens
 ├── astro.config.mjs
 ├── Dockerfile
@@ -305,7 +307,7 @@ builds and state) stays out of it and is never touched. The specifications that 
 
 Every post page ends with `src/components/AuthorCard.astro`, an author card rendered by
 `src/components/PostView.astro` after the article body and the previous/next and back links. It is not
-included on index, archive or about pages. All of its content comes from the `site.author` block in
+included on index or archive pages. All of its content comes from the `site.author` block in
 `src/data/site.ts` (name, local photo `/avatar-darwin.webp`, localized alt text and bio, and the ordered
 links reusing `site.links`). The card uses only design tokens, has no inline styles or external requests,
 and adapts to light and dark themes and narrow mobile widths.

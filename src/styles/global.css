@@ -649,14 +649,6 @@ button:disabled {
   text-decoration-thickness: 1px;
 }
 
-.about-page {
-  padding-bottom: 0;
-}
-
-.about-page h1 {
-  margin-bottom: var(--space-lg);
-}
-
 .not-found {
   padding-bottom: var(--space-lg);
   border-bottom: var(--rule-hair) solid var(--color-rule);

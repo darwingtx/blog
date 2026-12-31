@@ -29,3 +29,8 @@ previous ones in `/data/site`.
 Tag chips were removed from the public views (`PostView.astro` and `PostCard.astro`) and from the editor live
 preview; `Tags.astro` and its `.tag-chip` CSS were deleted. Tags remain internal metadata in the database,
 frontmatter, `GET /api/posts` and RSS `categories`, but public HTML pages contain no tag labels or chips.
+
+## Note (SPEC-12): `/about/` removed and redirected
+
+The blog has no About page. `/about/` and `/en/about/` (with or without the trailing slash) are
+301-redirected to `https://chewi.dev/` by nginx; no `/about/` route is generated in the site build.

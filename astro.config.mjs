@@ -126,8 +126,6 @@ const STATIC_PAIRS = {
   '/en/': '/',
   '/blog/': '/en/blog/',
   '/en/blog/': '/blog/',
-  '/about/': '/en/about/',
-  '/en/about/': '/about/',
 };
 
 export default defineConfig({

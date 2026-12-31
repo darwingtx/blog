@@ -9,7 +9,6 @@ interface Props {
 const { lang = 'es' } = Astro.props;
 const homeHref = lang === 'en' ? '/en/' : '/';
 const indexHref = lang === 'en' ? '/en/blog/' : '/blog/';
-const aboutHref = lang === 'en' ? '/en/about/' : '/about/';
 const switchHref = lang === 'en' ? '/' : '/en/';
 const switchLang = lang === 'en' ? 'es' : 'en';
 ---
@@ -19,7 +18,6 @@ const switchLang = lang === 'en' ? 'es' : 'en';
     <a class="brand" href={homeHref}><Logo class="brand-icon" />{t(lang, 'brandName')}</a>
     <nav class="site-nav" aria-label={t(lang, 'navAria')}>
       <a href={indexHref}>{t(lang, 'navIndex')}</a>
-      <a href={aboutHref}>{t(lang, 'navAbout')}</a>
       <a href="https://chewi.dev">chewi.dev</a>
       <a href={switchHref} lang={switchLang} title={t(lang, 'langSwitchLabel')}>{t(lang, 'langSwitchShort')}</a>
       <ThemeToggle lang={lang} />
