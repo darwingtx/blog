@@ -7,8 +7,9 @@ theme and a dark theme.
 
 ## Writing a post
 
-Posts are no longer files in the repository: they live in a **SQLite database** at `/data/blog.db` on the
-host (`stacks/blog/data/blog.db`) and are managed from the private editor at `/admin`. On every publish the
+Posts are no longer files in the repository: they live in a **Postgres database** on Neon, reached via the
+`DATABASE_URL` environment variable (with `sslmode=require`), and are managed from the private editor at
+`/admin`. The old SQLite file at `/data/blog.db` is legacy and is no longer used. On every publish the
 build pipeline writes one `<slug>.md` per active post into `src/content/blog/` (inside the container) before
 running Astro. The public URL is `/blog/<slug>/`.
 
@@ -38,13 +39,15 @@ Post body in Markdown.
 
 ### Database
 
-- File: `data/blog.db` inside the stack's persistent volume (`./data:/data` on the host).
+- Connection: Neon Postgres (`solitary-star-46520873`, branch `production`) via the `DATABASE_URL`
+  environment variable, including `sslmode=require`. The connection string is never hardcoded or logged.
+- Legacy: `/data/blog.db` (SQLite) is kept only as a legacy artifact and is no longer read or written by the app.
 - Tables: `posts` (slug, raw Markdown, `created_at`, `updated_at`, `deleted_at`), `post_revisions` (every
   save/delete/restore copy) and `meta` (schema flags such as `legacy_imported`).
 - Deleting a post is a soft delete (`deleted_at`); the post disappears from the site and stays deleted across
   container restarts. `publish.restore_post(slug)` clears the flag if a deleted post is ever needed back.
-- Legacy `/data/posts/*.md` files are imported once on first boot and left on disk as a backup; they are no
-  longer read or copied into builds.
+- Legacy `/data/posts/*.md` files are imported once on first boot into Postgres and left on disk as a backup;
+  they are no longer read or copied into builds.
 
 ## Bilingual: Spanish (default) and English
 
@@ -97,7 +100,7 @@ All colours live in `src/styles/tokens.css` (no literal colours outside that fil
   (`#ffe14d`). The `--tag-*` tint tokens remain defined in `tokens.css` for future use.
 - Tags are **internal metadata only** (frontmatter, RSS categories, database): public pages no longer render
   tag chips, tag labels or tag pages, and the site is strictly chronological, newest post first. To query by
-  tag, use the editor API (`GET /api/posts`) or the SQLite database `/data/blog.db`.
+  tag, use the editor API (`GET /api/posts`) or the Postgres database (`DATABASE_URL`).
 
 ## Images and covers
 
@@ -163,7 +166,7 @@ container.
   `/data/editor/secret.key`. Secrets live only in `data/` on the host, never in git.
 
 - **Write and publish**: open `/admin/`, press **Nuevo post** or pick one from the list; every post lives in
-  `/data/blog.db` (SQLite) and carries the `bd` chip. Fill in title, slug, date, **Idioma** (`es`/`en`),
+  Neon Postgres (`DATABASE_URL`) and carries the `bd` chip. Fill in title, slug, date, **Idioma** (`es`/`en`),
   **Traducción de** (Spanish original slug, `en` only; suggests existing ES slugs), description, tags, draft
   and Markdown. The list shows an `ES`/`EN` badge. Saving always writes `lang` and writes `translationOf`
   only when present and the language is `en`; the build checks `en/blog/<slug>/index.html` for English posts.
@@ -179,7 +182,7 @@ container.
 
 - **Hot publishing**: the API (`editor/server.py`, Python 3 stdlib, listening only on `127.0.0.1:8096`)
   queues the build on a thread that regenerates `/app/src/content/blog/` with one `<slug>.md` per active post
-  in `/data/blog.db` (removing previous `.md` files), runs
+  in Neon Postgres (removing previous `.md` files), runs
   `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` without `npm install`, copies the
   result to `/data/site/build-<ts>/`, checks the key routes and swaps the `/data/site/current` symlink
   atomically. nginx uses `root /data/site/current;`, so the new build is served immediately without
@@ -207,7 +210,7 @@ container.
 
 Code changes follow the repository flow: commit and `git push` to GitHub, then the server rebuilds the
 Docker image and replaces the container. Posts written in `/admin` **no longer** need this flow: they live in
-`/data/blog.db` (SQLite) and are published hot.
+Neon Postgres (`DATABASE_URL`) and are published hot. The old `/data/blog.db` SQLite file is legacy.
 
 ```bash
 git add .
@@ -248,8 +251,8 @@ npm run publicar
 6. Curls `http://127.0.0.1:8085/` and prints the HTTP status.
 
 Any failure stops the process with a visible error. `publicar.mjs` only syncs `src/`, `public/`, `admin/`,
-`editor/`, `docs/` and the configuration files into `app-src/`; the stack's `data/` volume (database,
-password, builds and state) stays out of it and is never touched. The specifications that drive the
+`editor/`, `docs/` and the configuration files into `app-src/`; the stack's `data/` volume (legacy
+database, password, uploads, builds and state) stays out of it and is never touched. The specifications that drive the
 project are `docs/specs/0001-initial-blog.md`, `docs/specs/0002-covers-and-colour.md`,
 `docs/specs/0003-private-editor.md`, `docs/specs/0004-chronological-archive-and-theme.md`,
 `docs/specs/0005-bilingual-seo-structured-data.md`,
@@ -267,7 +270,7 @@ and `docs/specs/0012-remove-about-redirect.md`.
 ├── scripts/publicar.mjs     publish, sync and deploy in one command
 ├── editor/                  private editor API (Python 3 stdlib)
 │   ├── server.py            HTTP 127.0.0.1:8096, auth, rate limit, /api/* routes
-│   ├── publish.py           SQLite posts, Astro build and atomic swap
+│   ├── publish.py           Postgres (Neon) posts, Astro build and atomic swap
 │   └── set_password.py      writes /data/editor/password.hash (scrypt)
 ├── admin/                   editor UI (/usr/share/nginx/admin/)
 ├── entrypoint.sh            startup: /data, background API, nginx
