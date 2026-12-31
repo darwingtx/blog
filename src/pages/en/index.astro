@@ -25,10 +25,14 @@ const canonical = absoluteUrl('/en/');
 
   <section class="post-section" aria-labelledby="posts-title">
     <h2 id="posts-title" class="section-head">{t('en', 'sectionPosts')}</h2>
-    <ul class="post-list">
-      {posts.map((post) => (
-        <li><PostCard post={post} lang="en" /></li>
-      ))}
-    </ul>
+    {posts.length === 0 ? (
+      <p class="post-empty">{t('en', 'postEmpty')}</p>
+    ) : (
+      <ul class="post-list">
+        {posts.map((post) => (
+          <li><PostCard post={post} lang="en" /></li>
+        ))}
+      </ul>
+    )}
   </section>
 </Base>

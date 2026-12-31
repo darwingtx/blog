@@ -19,10 +19,14 @@ const posts = await getPosts('en');
   </header>
   <section class="post-section" aria-label={t('en', 'sectionPosts')}>
     <h2 class="visually-hidden">{t('en', 'sectionPosts')}</h2>
-    <ul class="post-list">
-      {posts.map((post) => (
-        <li><PostCard post={post} lang="en" /></li>
-      ))}
-    </ul>
+    {posts.length === 0 ? (
+      <p class="post-empty">{t('en', 'postEmpty')}</p>
+    ) : (
+      <ul class="post-list">
+        {posts.map((post) => (
+          <li><PostCard post={post} lang="en" /></li>
+        ))}
+      </ul>
+    )}
   </section>
 </Base>

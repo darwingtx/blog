@@ -1,7 +1,7 @@
-# SPEC-3 — editor privado con contraseña (blog.chewi.dev)
+# SPEC-3 — private editor with a password (blog.chewi.dev)
 
 Darwin wants to write posts from the browser at https://blog.chewi.dev/admin, log in with a password, save, and
-have the post go live WITHOUT rebuilding or restarting the container ("que automáticamente el sistema lo guarde").
+have the post go live WITHOUT rebuilding or restarting the container ("so that the system saves it automatically").
 
 ## Constraints
 

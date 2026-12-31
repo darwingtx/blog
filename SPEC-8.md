@@ -1,4 +1,4 @@
-# SPEC-8 — Editor: tema claro fijo y vista previa en vivo del post
+# SPEC-8 — Editor: fixed light theme and live preview of the post
 
 Repo: `darwingtx/blog`. Work ONLY in this worktree. Do NOT commit, push, run docker/compose or publicar.mjs.
 Run the checks at the end and report the real output.
