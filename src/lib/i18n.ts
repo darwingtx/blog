@@ -3,6 +3,7 @@ export type Lang = 'es' | 'en';
 const dictionary = {
   es: {
     skipLink: 'Saltar al contenido',
+    brandName: 'Blog',
     navAria: 'Navegación principal',
     navIndex: 'Índice',
     navAbout: 'About',
@@ -45,6 +46,7 @@ const dictionary = {
   },
   en: {
     skipLink: 'Skip to content',
+    brandName: 'Blog',
     navAria: 'Main navigation',
     navIndex: 'Index',
     navAbout: 'About',
