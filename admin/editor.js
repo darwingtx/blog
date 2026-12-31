@@ -443,8 +443,6 @@
     const metaParts = [];
     if (dateText) metaParts.push(dateText);
     metaParts.push(`${readingTime} ${readingLabel}`);
-    const rawTags = Array.isArray(data.tags) ? data.tags : String(data.tags || '').split(',');
-    const tags = rawTags.map(normalizeTag).filter(Boolean);
     const coverRaw = String(data.cover || '').trim();
     const cover = coverRaw ? sanitizeUrl(coverRaw) : null;
 
@@ -459,13 +457,6 @@
       html += '<h1 class="pv-title pv-placeholder">Título del post</h1>';
     }
     html += `<p class="pv-meta">${escapeHtml(metaParts.join(' · '))}</p>`;
-    if (tags.length) {
-      html += '<div class="pv-tags">';
-      for (const tag of tags) {
-        html += `<span class="tag-chip" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>`;
-      }
-      html += '</div>';
-    }
     html += '</header>';
     if (cover) {
       html += `<img class="pv-cover" src="${escapeHtml(cover)}" alt="" width="1200" height="630" loading="lazy" decoding="async">`;
@@ -522,6 +513,7 @@
   const tagsInput = $('f-tags');
   const draftInput = $('f-draft');
   const bodyInput = $('f-body');
+  const mdToolbar = $('md-toolbar');
   const previewEl = $('preview');
   const openImageBtn = $('open-image-btn');
   const imagePanel = $('image-panel');
@@ -534,13 +526,18 @@
   const saveBtn = $('save-btn');
   const publishBtn = $('publish-btn');
   const deleteBtn = $('delete-btn');
+  const formSpinner = $('form-spinner');
   const formMsg = $('form-msg');
+  const stateSpinner = $('state-spinner');
   const stateLine = $('state-line');
   const deployLine = $('deploy-line');
 
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
   const COVER_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
+  const POLL_INTERVAL_MS = 2000;
+  const POLL_MAX_ATTEMPTS = 90;
+  const POLL_UNCHANGED_MS = 15000;
 
   const state = {
     posts: [],
@@ -550,6 +547,7 @@
     dirty: false,
     pollTimer: null,
     pollAttempts: 0,
+    pollGeneration: 0,
     lastStatus: null,
     saving: false,
     previewTimer: null,
@@ -586,9 +584,16 @@
       .slice(0, 80);
   }
 
-  function setMessage(text, isError) {
+  function setSpinner(element, active) {
+    if (!element) return;
+    element.classList.toggle('is-active', Boolean(active));
+  }
+
+  function setMessage(text, isError, isBusy) {
     formMsg.textContent = text || '';
     formMsg.classList.toggle('error', Boolean(isError));
+    formMsg.classList.toggle('building', Boolean(isBusy));
+    setSpinner(formSpinner, Boolean(isBusy));
   }
 
   function setDirty(value) {
@@ -621,6 +626,9 @@
 
   function showLogin(message) {
     stopPolling();
+    setMessage('');
+    stateLine.classList.remove('building');
+    setSpinner(stateSpinner, false);
     loginView.hidden = false;
     editorView.hidden = true;
     logoutBtn.hidden = true;
@@ -792,6 +800,179 @@
     bodyInput.selectionEnd = cursor;
     bodyInput.focus();
     setDirty(true);
+  }
+
+  // --- toolbar Markdown ----------------------------------------------------
+
+  function getBodySelection() {
+    const value = bodyInput.value;
+    const start = typeof bodyInput.selectionStart === 'number' ? bodyInput.selectionStart : value.length;
+    const end = typeof bodyInput.selectionEnd === 'number' ? bodyInput.selectionEnd : start;
+    return { value, start, end, selected: value.slice(start, end) };
+  }
+
+  function applyBodyReplacement(start, end, inserted, relSelStart, relSelEnd) {
+    const value = bodyInput.value;
+    const relStart = typeof relSelStart === 'number' ? relSelStart : inserted.length;
+    const relEnd = typeof relSelEnd === 'number' ? relSelEnd : relStart;
+    bodyInput.value = value.slice(0, start) + inserted + value.slice(end);
+    bodyInput.focus();
+    bodyInput.setSelectionRange(start + relStart, start + relEnd);
+    bodyInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function wrapInline(marker, placeholder) {
+    const { start, end, selected } = getBodySelection();
+    const content = selected || placeholder;
+    const inserted = marker + content + marker;
+    applyBodyReplacement(start, end, inserted, marker.length, marker.length + content.length);
+  }
+
+  function applyHeading(level) {
+    const marker = '#'.repeat(level) + ' ';
+    const { value, start, end } = getBodySelection();
+    const hasSelection = end > start;
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    let effectiveEnd = end;
+    if (hasSelection && value[end - 1] === '\n') effectiveEnd = end - 1;
+    let lineEnd = value.indexOf('\n', effectiveEnd);
+    if (lineEnd === -1) lineEnd = value.length;
+    const block = value.slice(lineStart, lineEnd);
+    if (!hasSelection && /^[ \t]*$/.test(block)) {
+      const placeholder = 'texto';
+      const inserted = marker + placeholder;
+      applyBodyReplacement(lineStart, lineEnd, inserted, marker.length, marker.length + placeholder.length);
+      return;
+    }
+    const transformed = block
+      .split('\n')
+      .map((line) => marker + line.replace(/^[ \t]*#{1,6}[ \t]+/, ''))
+      .join('\n');
+    if (!hasSelection) {
+      const offset = start - lineStart;
+      const caret = Math.max(0, Math.min(transformed.length, offset + transformed.length - block.length));
+      applyBodyReplacement(lineStart, lineEnd, transformed, caret, caret);
+    } else {
+      applyBodyReplacement(lineStart, lineEnd, transformed, 0, transformed.length);
+    }
+  }
+
+  function applyLinePrefix(prefixForIndex, placeholder) {
+    const { value, start, end } = getBodySelection();
+    const hasSelection = end > start;
+    const prefixAt = (index) => (typeof prefixForIndex === 'function' ? prefixForIndex(index) : prefixForIndex);
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    if (!hasSelection) {
+      let lineEnd = value.indexOf('\n', start);
+      if (lineEnd === -1) lineEnd = value.length;
+      const line = value.slice(lineStart, lineEnd);
+      const prefix = prefixAt(0);
+      if (/^[ \t]*$/.test(line)) {
+        const inserted = prefix + placeholder;
+        applyBodyReplacement(lineStart, lineEnd, inserted, prefix.length, prefix.length + placeholder.length);
+        return;
+      }
+      const inserted = prefix + line;
+      const caret = Math.min(inserted.length, start - lineStart + prefix.length);
+      applyBodyReplacement(lineStart, lineEnd, inserted, caret, caret);
+      return;
+    }
+    let effectiveEnd = end;
+    if (value[end - 1] === '\n') effectiveEnd = end - 1;
+    let lineEnd = value.indexOf('\n', effectiveEnd);
+    if (lineEnd === -1) lineEnd = value.length;
+    const block = value.slice(lineStart, lineEnd);
+    const transformed = block
+      .split('\n')
+      .map((line, index) => prefixAt(index) + line)
+      .join('\n');
+    applyBodyReplacement(lineStart, lineEnd, transformed, 0, transformed.length);
+  }
+
+  function insertBlock(core, innerStart, innerEnd) {
+    const { value, start, end } = getBodySelection();
+    let prefix = '';
+    let suffix = '';
+    if (start > 0) {
+      if (!value.slice(0, start).endsWith('\n')) prefix = '\n\n';
+      else if (!value.slice(0, start).endsWith('\n\n')) prefix = '\n';
+    }
+    if (end < value.length) {
+      if (!value.slice(end).startsWith('\n')) suffix = '\n\n';
+      else if (!value.slice(end).startsWith('\n\n')) suffix = '\n';
+    }
+    const inserted = prefix + core + suffix;
+    const base = prefix.length;
+    const relStart = typeof innerStart === 'number' ? innerStart : core.length;
+    const relEnd = typeof innerEnd === 'number' ? innerEnd : relStart;
+    applyBodyReplacement(start, end, inserted, base + relStart, base + relEnd);
+  }
+
+  function insertCodeBlock() {
+    const { selected } = getBodySelection();
+    const content = selected || 'código';
+    const core = '```\n' + content + '\n```';
+    insertBlock(core, 4, 4 + content.length);
+  }
+
+  function insertLink() {
+    const { start, end, selected } = getBodySelection();
+    const placeholder = 'texto';
+    if (selected) {
+      const inserted = `[${selected}](https://)`;
+      const urlStart = 1 + selected.length + 2;
+      applyBodyReplacement(start, end, inserted, urlStart, urlStart + 'https://'.length);
+    } else {
+      const inserted = `[${placeholder}](https://)`;
+      applyBodyReplacement(start, end, inserted, 1, 1 + placeholder.length);
+    }
+  }
+
+  function insertSeparator() {
+    insertBlock('---', 3, 3);
+  }
+
+  function applyMarkdownAction(action) {
+    switch (action) {
+      case 'h2':
+        applyHeading(2);
+        break;
+      case 'h3':
+        applyHeading(3);
+        break;
+      case 'bold':
+        wrapInline('**', 'texto');
+        break;
+      case 'italic':
+        wrapInline('*', 'texto');
+        break;
+      case 'strike':
+        wrapInline('~~', 'texto');
+        break;
+      case 'ul':
+        applyLinePrefix('- ', 'texto');
+        break;
+      case 'ol':
+        applyLinePrefix((index) => `${index + 1}. `, 'texto');
+        break;
+      case 'quote':
+        applyLinePrefix('> ', 'texto');
+        break;
+      case 'code':
+        wrapInline('`', 'código');
+        break;
+      case 'codeblock':
+        insertCodeBlock();
+        break;
+      case 'link':
+        insertLink();
+        break;
+      case 'hr':
+        insertSeparator();
+        break;
+      default:
+        break;
+    }
   }
 
   // --- frontmatter ---------------------------------------------------------
@@ -1062,19 +1243,33 @@
       state.pollTimer = null;
     }
     state.pollAttempts = 0;
+    state.pollGeneration += 1;
+  }
+
+  function showBuildingStatus() {
+    stateLine.textContent = 'Estado: building';
+    stateLine.title = '';
+    stateLine.classList.add('building');
+    setSpinner(stateSpinner, true);
   }
 
   function renderStatus(data) {
     state.lastStatus = data;
     if (!data) {
       stateLine.textContent = 'Estado: —';
+      stateLine.title = '';
+      stateLine.classList.remove('building');
+      setSpinner(stateSpinner, false);
       deployLine.textContent = 'Último despliegue: —';
       return;
     }
     const status = data.status || '—';
+    const isBuilding = status === 'building';
     const errorText = data.error ? ` — ${data.error}` : '';
     stateLine.textContent = `Estado: ${status}${errorText}`;
     stateLine.title = data.current_build ? `Build actual: ${data.current_build}` : '';
+    stateLine.classList.toggle('building', isBuilding);
+    setSpinner(stateSpinner, isBuilding);
     deployLine.textContent = `Último despliegue: ${formatTime(data.finished)} · ${status}`;
   }
 
@@ -1087,27 +1282,106 @@
     return null;
   }
 
+  function applySettledStatus(data) {
+    if (!data) return;
+    renderStatus(data);
+    if (data.status === 'ok') {
+      setMessage(`Publicado · ${timeNow()}`);
+    } else if (data.status === 'error') {
+      const detail = String(data.error || 'error desconocido').trim() || 'error desconocido';
+      setMessage(`Error al publicar: ${detail}`, true);
+    }
+  }
+
   function pollStatus(previousBuild, requireNewBuild) {
     stopPolling();
+    const generation = state.pollGeneration;
     state.pollAttempts = 0;
     const waitForNew = requireNewBuild !== false;
+    const startedAt = Date.now();
+    let unchangedSince = null;
+    let lastSettled = null;
+    setMessage('Publicando…', false, true);
+    showBuildingStatus();
+
+    const finishWith = (data) => {
+      stopPolling();
+      applySettledStatus(data);
+    };
+
+    const finishTimedOut = () => {
+      stopPolling();
+      if (lastSettled) {
+        applySettledStatus(lastSettled);
+        return;
+      }
+      const current = state.lastStatus;
+      if (current && (current.status === 'ok' || current.status === 'error')) {
+        applySettledStatus(current);
+        return;
+      }
+      stateLine.textContent = 'Estado: error';
+      stateLine.title = '';
+      stateLine.classList.remove('building');
+      setSpinner(stateSpinner, false);
+      setMessage('Error al publicar: la build tardó demasiado.', true);
+    };
+
+    const scheduleNext = (delayMs) => {
+      if (generation !== state.pollGeneration) return;
+      if (state.pollAttempts >= POLL_MAX_ATTEMPTS) {
+        finishTimedOut();
+        return;
+      }
+      state.pollTimer = window.setTimeout(tick, delayMs || POLL_INTERVAL_MS);
+    };
+
     const tick = async () => {
+      if (generation !== state.pollGeneration) return;
       state.pollAttempts += 1;
-      const data = await fetchStatus();
-      if (!data) return;
+      let data = null;
+      try {
+        data = await fetchStatus();
+      } catch (err) {
+        data = null;
+      }
+      if (generation !== state.pollGeneration) return;
+      if (!data) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed >= POLL_UNCHANGED_MS) {
+          finishTimedOut();
+          return;
+        }
+        scheduleNext(Math.min(POLL_INTERVAL_MS, POLL_UNCHANGED_MS - elapsed));
+        return;
+      }
       const settled = data.status === 'ok' || data.status === 'error';
       const isNewBuild = data.build !== previousBuild;
       if (settled && (!waitForNew || isNewBuild)) {
-        stopPolling();
+        finishWith(data);
         return;
       }
-      if (state.pollAttempts >= 90) {
-        stopPolling();
+      if (settled) {
+        lastSettled = data;
+        if (unchangedSince === null) unchangedSince = Date.now();
+        const elapsed = Date.now() - unchangedSince;
+        if (elapsed >= POLL_UNCHANGED_MS) {
+          finishWith(lastSettled);
+          return;
+        }
+        setMessage('Publicando…', false, true);
+        showBuildingStatus();
+        scheduleNext(Math.min(POLL_INTERVAL_MS, POLL_UNCHANGED_MS - elapsed));
         return;
       }
-      state.pollTimer = window.setTimeout(tick, 2000);
+      if (data.status === 'building') {
+        unchangedSince = null;
+        setMessage('Publicando…', false, true);
+      }
+      scheduleNext();
     };
-    state.pollTimer = window.setTimeout(tick, 2000);
+
+    tick();
   }
 
   async function refreshAfterChange(previousBuild) {
@@ -1241,7 +1515,8 @@
       state.slugTouched = true;
       refreshCoverPreview();
       updateDeleteButton();
-      setMessage(`Publicado: ${state.currentSlug} · ${timeNow()}`);
+      setMessage('Publicando…', false, true);
+      showBuildingStatus();
       await loadUploads();
       await refreshAfterChange(previousBuild);
     } catch (err) {
@@ -1257,18 +1532,21 @@
   publishBtn.addEventListener('click', async () => {
     const previousBuild = state.lastStatus ? state.lastStatus.build : null;
     publishBtn.disabled = true;
-    setMessage('Publicando…');
+    setMessage('Publicando…', false, true);
+    showBuildingStatus();
     try {
       const result = await apiJson('/api/publish', { method: 'POST', body: {} });
       if (!result.ok) {
         setMessage((result.data && result.data.error) || 'No se pudo publicar.', true);
+        renderStatus(state.lastStatus);
         return;
       }
-      setMessage(`Publicando… · ${timeNow()}`);
+      setMessage('Publicando…', false, true);
       pollStatus(previousBuild);
     } catch (err) {
       if (err && err.message !== 'no autorizado') {
         setMessage('Error de red al publicar.', true);
+        renderStatus(state.lastStatus);
       }
     } finally {
       publishBtn.disabled = false;
@@ -1294,9 +1572,9 @@
         return;
       }
       setDirty(false);
-      setMessage(`Eliminado: ${slug} · ${timeNow()}`);
       newPost();
-      setMessage(`Eliminado: ${slug} · ${timeNow()}`);
+      setMessage('Publicando…', false, true);
+      showBuildingStatus();
       await refreshAfterChange(previousBuild);
     } catch (err) {
       if (err && err.message !== 'no autorizado') {
@@ -1347,6 +1625,34 @@
     field.addEventListener('input', schedulePreview);
     field.addEventListener('change', schedulePreview);
   }
+
+  if (mdToolbar) {
+    mdToolbar.addEventListener('mousedown', (event) => {
+      const target = event.target;
+      if (target && typeof target.closest === 'function' && target.closest('button')) {
+        event.preventDefault();
+      }
+    });
+    mdToolbar.addEventListener('click', (event) => {
+      const target = event.target;
+      const button = target && typeof target.closest === 'function' ? target.closest('button[data-md-action]') : null;
+      if (!button || !mdToolbar.contains(button)) return;
+      event.preventDefault();
+      applyMarkdownAction(button.getAttribute('data-md-action'));
+    });
+  }
+
+  bodyInput.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'b') {
+      event.preventDefault();
+      applyMarkdownAction('bold');
+    } else if (key === 'i') {
+      event.preventDefault();
+      applyMarkdownAction('italic');
+    }
+  });
 
   coverUploadBtn.addEventListener('click', () => {
     coverFileInput.click();

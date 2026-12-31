@@ -23,3 +23,9 @@ Acceptance criteria:
 Now `server.py` fires `publish.manager.trigger()` on startup (it rebuilds with the image's code + the posts from
 `/data/posts` in ~8 s and does the atomic swap), and `_prune_builds()` leaves only the current build and 2
 previous ones in `/data/site`.
+
+## Note (SPEC-10): public pages no longer render tags at all
+
+Tag chips were removed from the public views (`PostView.astro` and `PostCard.astro`) and from the editor live
+preview; `Tags.astro` and its `.tag-chip` CSS were deleted. Tags remain internal metadata in the database,
+frontmatter, `GET /api/posts` and RSS `categories`, but public HTML pages contain no tag labels or chips.

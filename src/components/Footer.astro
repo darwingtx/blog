@@ -12,7 +12,7 @@ const rssHref = lang === 'en' ? '/en/rss.xml' : '/rss.xml';
 
 <footer class="site-footer">
   <div class="container">
-    <p>© {year} {site.author}</p>
+    <p>© {year} {site.author.name}</p>
     <nav class="footer-nav" aria-label={t(lang, 'footerLinksAria')}>
       <a href={rssHref}>{t(lang, 'footerRss')}</a>
       <a href={site.links.github}>{t(lang, 'footerGithub')}</a>

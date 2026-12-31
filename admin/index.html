@@ -120,13 +120,30 @@
                 <button id="cancel-image-btn" type="button" class="btn btn-ghost">Cancelar</button>
               </div>
             </div>
+            <div id="md-toolbar" class="md-toolbar" role="toolbar" aria-label="Formato Markdown">
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h2" title="Título de nivel 2 (H2)" aria-label="Título de nivel 2 (H2)">H2</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h3" title="Título de nivel 3 (H3)" aria-label="Título de nivel 3 (H3)">H3</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="bold" title="Negrilla (**texto**) — Ctrl+B" aria-label="Negrilla">Negrilla</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="italic" title="Itálica (*texto*) — Ctrl+I" aria-label="Itálica">Itálica</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="strike" title="Tachado (~~texto~~)" aria-label="Tachado">Tachado</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ul" title="Lista de viñetas" aria-label="Lista de viñetas">Lista viñetas</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ol" title="Lista numerada" aria-label="Lista numerada">Lista numerada</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="quote" title="Cita" aria-label="Cita">Cita</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="code" title="Código en línea" aria-label="Código en línea">Código en línea</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="codeblock" title="Bloque de código" aria-label="Bloque de código">Bloque de código</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="link" title="Enlace" aria-label="Enlace">Enlace</button>
+              <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="hr" title="Separador horizontal" aria-label="Separador">Separador</button>
+            </div>
             <textarea id="f-body" spellcheck="false"></textarea>
           </div>
           <div class="actions">
             <button id="save-btn" type="submit" class="btn btn-primary">Guardar</button>
             <button id="publish-btn" type="button" class="btn btn-secondary">Publicar</button>
             <button id="delete-btn" type="button" class="btn btn-danger">Eliminar</button>
-            <span id="form-msg" class="form-msg" role="status" aria-live="polite"></span>
+            <span class="form-status">
+              <span id="form-spinner" class="spinner" aria-hidden="true"></span>
+              <span id="form-msg" class="form-msg" role="status" aria-live="polite"></span>
+            </span>
           </div>
         </form>
 
@@ -142,7 +159,10 @@
   </main>
 
   <footer class="statusbar">
-    <span id="state-line">Estado: —</span>
+    <span class="status-state">
+      <span id="state-spinner" class="spinner" aria-hidden="true"></span>
+      <span id="state-line">Estado: —</span>
+    </span>
     <span id="deploy-line">Último despliegue: —</span>
   </footer>
 </body>
