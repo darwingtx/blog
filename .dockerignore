@@ -3,5 +3,7 @@ dist
 .astro
 .git
 .env
+.env.local
+.neon
 *.log
 .hallmark
