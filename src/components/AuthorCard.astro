@@ -1,0 +1,38 @@
+---
+import { site } from '../data/site';
+import { t, type Lang } from '../lib/i18n';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = 'es' } = Astro.props;
+const author = site.author;
+---
+
+<aside class="author-card" aria-label={t(lang, 'authorCardAria')}>
+  <img
+    class="author-card-photo"
+    src={author.photo}
+    alt={author.photoAlt[lang]}
+    width="72"
+    height="72"
+    loading="lazy"
+    decoding="async"
+  />
+  <div class="author-card-body">
+    <p class="author-card-name">{author.name}</p>
+    <p class="author-card-bio">{author.bio[lang]}</p>
+    <ul class="author-card-links">
+      {author.links.map((link) => (
+        <li>
+          {link.href.startsWith('http') ? (
+            <a href={link.href} rel="me noopener" target="_blank">{link.label[lang]}</a>
+          ) : (
+            <a href={link.href}>{link.label[lang]}</a>
+          )}
+        </li>
+      ))}
+    </ul>
+  </div>
+</aside>

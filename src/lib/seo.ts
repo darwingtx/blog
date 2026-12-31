@@ -92,7 +92,7 @@ export function hasTranslationPair(alternates: Alternate[], lang: Lang): boolean
 function personJsonLd() {
   return {
     '@type': 'Person',
-    name: site.author,
+    name: site.author.name,
     url: site.links.main,
     sameAs: [site.links.github, site.links.linkedin],
   };

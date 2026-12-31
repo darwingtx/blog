@@ -1,8 +1,8 @@
 ---
 import { render } from 'astro:content';
 import Base from '../layouts/Base.astro';
+import AuthorCard from './AuthorCard.astro';
 import Prose from './Prose.astro';
-import Tags from './Tags.astro';
 import { formatDate, getAllPosts, getPosts, ogImageFor, countWords, type Post } from '../lib/posts';
 import { t } from '../lib/i18n';
 import {
@@ -66,7 +66,6 @@ const translationLabel = lang === 'en' ? t('en', 'readInSpanish') : t('es', 'rea
         <span>{post.readingTime} {t(lang, 'readingTime')}</span>
         {post.data.updated && <span>{t(lang, 'postUpdated')} {formatDate(post.data.updated, lang)}</span>}
       </p>
-      <Tags tags={post.data.tags} lang={lang} />
     </header>
 
     {post.data.cover && (
@@ -108,5 +107,7 @@ const translationLabel = lang === 'en' ? t('en', 'readInSpanish') : t('es', 'rea
       </nav>
       <p><a class="back-link" href={indexHref}>{t(lang, 'postBack')}</a></p>
     </footer>
+
+    <AuthorCard lang={lang} />
   </article>
 </Base>

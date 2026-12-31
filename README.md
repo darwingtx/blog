@@ -92,25 +92,10 @@ All colours live in `src/styles/tokens.css` (no literal colours outside that fil
 - Accent and states: `--color-accent` (red), `--color-accent-soft`, `--color-accent-ink`, `--color-focus`,
   `--color-highlight` (yellow, also used by `::selection`).
 - Extra palette hues: `--color-cyan` (`#00d1ea`), `--color-pink` (`#ff2e88`), `--color-highlight`
-  (`#ffe14d`). In dark mode tag tints use low-opacity `color-mix` to keep text readable.
-
-Tag colour map (tinted background + border of the same hue, ink text):
-
-| Tag | Colour |
-| --- | --- |
-| `ia` | cyan tint |
-| `llms` | red tint |
-| `infraestructura` | yellow tint |
-| `homelab` | pink tint |
-| `seguridad` | ink tint |
-| anything else | neutral (`--color-paper-2` / `--color-rule`) |
-
-The map is defined through `data-tag` attributes in `Tags.astro`/`global.css`; an unknown new tag falls back
-to neutral with no code change.
-
-Tags are **internal metadata only** (frontmatter, RSS categories, database): there are no tag pages or
-clickable chips in production. The public site is strictly chronological, newest post first. To query by
-tag, use the editor API (`GET /api/posts`) or the SQLite database `/data/blog.db`.
+  (`#ffe14d`). The `--tag-*` tint tokens remain defined in `tokens.css` for future use.
+- Tags are **internal metadata only** (frontmatter, RSS categories, database): public pages no longer render
+  tag chips, tag labels or tag pages, and the site is strictly chronological, newest post first. To query by
+  tag, use the editor API (`GET /api/posts`) or the SQLite database `/data/blog.db`.
 
 ## Images and covers
 
@@ -180,11 +165,15 @@ container.
   **Traducción de** (Spanish original slug, `en` only; suggests existing ES slugs), description, tags, draft
   and Markdown. The list shows an `ES`/`EN` badge. Saving always writes `lang` and writes `translationOf`
   only when present and the language is `en`; the build checks `en/blog/<slug>/index.html` for English posts.
-  **Guardar** (Ctrl/Cmd+S) calls `PUT /api/post` and triggers the background build; **Publicar** calls
+  The Markdown body has a formatting toolbar (H2/H3, bold, italic, strike, lists, quote, inline and fenced
+  code, link, separator; Ctrl/Cmd+B and Ctrl/Cmd+I work in the textarea) and a live preview. **Guardar**
+  (Ctrl/Cmd+S) calls `PUT /api/post` and triggers the background build; **Publicar** calls
   `POST /api/publish`; **Eliminar** deletes any post (soft delete in the database, copy kept in
   `post_revisions`). `/data/posts/` remains only as a legacy copy: imported once at boot and never read or
-  copied into builds again. The bottom bar shows `Estado:` and `Último despliegue:` and refreshes every 2 s
-  until the build finishes.
+  copied into builds again. While a build runs, the editor shows a spinner with `Publicando…` and
+  `Estado: building`; when it settles the message becomes `Publicado · HH:MM:SS` (or
+  `Error al publicar: …` on failure) and the bottom bar shows `Estado:` and `Último despliegue:`, refreshing
+  every 2 s until the build finishes.
 
 - **Hot publishing**: the API (`editor/server.py`, Python 3 stdlib, listening only on `127.0.0.1:8096`)
   queues the build on a thread that regenerates `/app/src/content/blog/` with one `<slug>.md` per active post
@@ -283,10 +272,10 @@ builds and state) stays out of it and is never touched. The specifications that 
 ├── SPEC-8.md                light editor and live preview specification
 ├── SPEC-9.md                SQLite post storage specification
 ├── src/
-│   ├── components/          Header, Footer, PostCard, PostView, Prose, Tags, ThemeToggle
+│   ├── components/          Header, Footer, PostCard, PostView, AuthorCard, Prose, ThemeToggle
 │   ├── content/blog/        build-time Markdown output (generated from the database)
 │   ├── content.config.ts    blog collection and schema
-│   ├── data/site.ts         name, descriptions, intros and links
+│   ├── data/site.ts         name, author profile (site.author), descriptions, intros and links
 │   ├── layouts/Base.astro   base HTML, SEO, JSON-LD, theme and progress bar
 │   ├── lib/i18n.ts          typed es/en dictionary and t(lang, key) helper
 │   ├── lib/posts.ts         loading, language filtering, dates and og:image
@@ -311,6 +300,15 @@ builds and state) stays out of it and is never touched. The specifications that 
 | `npm run nuevo-post -- "Title"` | Scaffolds a Markdown post file with base frontmatter |
 | `npm run publicar -- "message"` | Builds, commits, pushes, syncs and deploys the blog |
 | `/admin` (browser) | Private editor: write, save and publish posts hot |
+
+## Author card
+
+Every post page ends with `src/components/AuthorCard.astro`, an author card rendered by
+`src/components/PostView.astro` after the article body and the previous/next and back links. It is not
+included on index, archive or about pages. All of its content comes from the `site.author` block in
+`src/data/site.ts` (name, local photo `/avatar-darwin.webp`, localized alt text and bio, and the ordered
+links reusing `site.links`). The card uses only design tokens, has no inline styles or external requests,
+and adapts to light and dark themes and narrow mobile widths.
 
 ## Design notes
 
