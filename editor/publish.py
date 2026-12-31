@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -20,10 +21,10 @@ from typing import Any
 
 DATA_DIR = os.environ.get("BLOG_DATA_DIR", "/data")
 APP_DIR = os.environ.get("BLOG_APP_DIR", "/app")
-PRISTINE_BLOG_DIR = os.environ.get("BLOG_PRISTINE_DIR", "/srv/repo-blog")
 SITE_URL = "https://blog.chewi.dev"
 PUBLIC_URL = "https://blog.chewi.dev/"
 
+DB_PATH = os.path.join(DATA_DIR, "blog.db")
 POSTS_DIR = os.path.join(DATA_DIR, "posts")
 SITE_DIR = os.path.join(DATA_DIR, "site")
 EDITOR_DIR = os.path.join(DATA_DIR, "editor")
@@ -56,6 +57,7 @@ UPLOAD_EXT_TYPES = {
 }
 
 _state_lock = threading.Lock()
+_db_lock = threading.Lock()
 
 
 def ensure_dirs() -> None:
@@ -69,6 +71,7 @@ def ensure_dirs() -> None:
         os.chmod(UPLOADS_DIR, 0o755)
     except OSError:
         pass
+    _migrate_legacy()
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +369,7 @@ def derive_slug(filename: str) -> str:
     return DATE_PREFIX_RE.sub("", stem, count=1)
 
 
-def _post_meta(raw: str, slug: str, source: str, mtime: float) -> dict[str, Any]:
+def _post_meta(raw: str, slug: str, source: str, updated_fallback: str) -> dict[str, Any]:
     fields, _ = parse_frontmatter(raw)
     fields = fields or {}
     title = fields.get("title")
@@ -385,126 +388,155 @@ def _post_meta(raw: str, slug: str, source: str, mtime: float) -> dict[str, Any]
         "lang": lang,
         "translationOf": translation_of,
         "source": source,
-        "updated": str(updated) if updated not in (None, "") else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(mtime)),
+        "updated": str(updated) if updated not in (None, "") else updated_fallback,
     }
 
 
 # ---------------------------------------------------------------------------
-# Posts: lectura, escritura y borrado contenidos en /data/posts
+# Posts: SQLite at <BLOG_DATA_DIR>/blog.db
 # ---------------------------------------------------------------------------
 
-def _safe_posts_path(slug: str) -> str:
+_DB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS posts (
+  slug        TEXT PRIMARY KEY,
+  raw         TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS post_revisions (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug      TEXT NOT NULL,
+  raw       TEXT NOT NULL,
+  saved_at  TEXT NOT NULL,
+  action    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);
+"""
+
+
+def _connect() -> sqlite3.Connection:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=5)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(_DB_SCHEMA)
+    return conn
+
+
+def _validate_slug(slug: str) -> str:
     if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
         raise ValueError("slug inválido")
-    base = os.path.realpath(POSTS_DIR)
-    candidate = os.path.realpath(os.path.join(base, slug + ".md"))
-    if candidate != base and not candidate.startswith(base + os.sep):
-        raise ValueError("ruta fuera de /data/posts")
-    if os.path.dirname(candidate) != base:
-        raise ValueError("ruta fuera de /data/posts")
-    return candidate
+    return slug
 
 
-def editor_posts() -> dict[str, dict[str, Any]]:
-    posts: dict[str, dict[str, Any]] = {}
-    if not os.path.isdir(POSTS_DIR):
-        return posts
-    for name in sorted(os.listdir(POSTS_DIR)):
-        if not name.endswith(".md"):
-            continue
-        path = os.path.join(POSTS_DIR, name)
-        if not os.path.isfile(path):
-            continue
-        slug = name[:-3]
-        if not SLUG_RE.fullmatch(slug):
-            continue
+def _migrate_legacy() -> None:
+    """One-time import of legacy /data/posts/ files into the database."""
+    with _db_lock:
+        conn = _connect()
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                raw = fh.read()
-            mtime = os.path.getmtime(path)
-        except OSError:
-            continue
-        posts[slug] = _post_meta(raw, slug, "editor", mtime)
-    return posts
-
-
-def repo_posts() -> dict[str, dict[str, Any]]:
-    posts: dict[str, dict[str, Any]] = {}
-    if not os.path.isdir(BLOG_CONTENT_DIR):
-        return posts
-    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
-        if not name.endswith(".md"):
-            continue
-        path = os.path.join(BLOG_CONTENT_DIR, name)
-        if not os.path.isfile(path):
-            continue
-        slug = derive_slug(name)
-        if not SLUG_RE.fullmatch(slug):
-            continue
-        try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                raw = fh.read()
-            mtime = os.path.getmtime(path)
-        except OSError:
-            continue
-        posts[slug] = _post_meta(raw, slug, "repo", mtime)
-    return posts
+            marker = conn.execute(
+                "SELECT 1 FROM meta WHERE key = ?", ("legacy_imported",)
+            ).fetchone()
+            if marker is not None:
+                return
+            if os.path.isdir(POSTS_DIR):
+                for name in sorted(os.listdir(POSTS_DIR)):
+                    if not name.endswith(".md"):
+                        continue
+                    slug = name[:-3]
+                    if not SLUG_RE.fullmatch(slug):
+                        continue
+                    path = os.path.join(POSTS_DIR, name)
+                    if not os.path.isfile(path):
+                        continue
+                    try:
+                        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                            raw = fh.read()
+                        mtime = os.path.getmtime(path)
+                    except OSError:
+                        continue
+                    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(mtime))
+                    conn.execute(
+                        "INSERT OR IGNORE INTO posts "
+                        "(slug, raw, created_at, updated_at, deleted_at) "
+                        "VALUES (?, ?, ?, ?, NULL)",
+                        (slug, raw, stamp, stamp),
+                    )
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                ("legacy_imported", "1"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def list_posts() -> list[dict[str, Any]]:
-    merged = repo_posts()
-    merged.update(editor_posts())
-    items = list(merged.values())
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT slug, raw, updated_at FROM posts WHERE deleted_at IS NULL"
+        ).fetchall()
+    finally:
+        conn.close()
+    items = [_post_meta(row["raw"], row["slug"], "db", row["updated_at"]) for row in rows]
     items.sort(key=lambda item: item["slug"])
     items.sort(key=lambda item: item.get("date") or "", reverse=True)
     return items
 
 
-def _repo_paths_by_slug() -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = {}
-    if not os.path.isdir(BLOG_CONTENT_DIR):
-        return mapping
-    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
-        if not name.endswith(".md"):
-            continue
-        mapping.setdefault(derive_slug(name), []).append(os.path.join(BLOG_CONTENT_DIR, name))
-    return mapping
-
-
 def read_post(slug: str) -> tuple[str, str] | None:
-    path = _safe_posts_path(slug)
-    if os.path.isfile(path):
-        with open(path, "r", encoding="utf-8") as fh:
-            return "editor", fh.read()
-    repo_path = _repo_paths_by_slug().get(slug)
-    if repo_path and os.path.isfile(repo_path[0]):
-        with open(repo_path[0], "r", encoding="utf-8") as fh:
-            return "repo", fh.read()
-    return None
+    _validate_slug(slug)
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT raw FROM posts WHERE slug = ? AND deleted_at IS NULL", (slug,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return "db", row["raw"]
 
 
 def write_post(slug: str, raw: str) -> None:
+    _validate_slug(slug)
     ensure_dirs()
-    path = _safe_posts_path(slug)
-    os.makedirs(POSTS_DIR, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{slug}.", suffix=".tmp", dir=os.path.dirname(path))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(raw)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-
-
-class RepoOnlyPostError(Exception):
-    pass
+    now = iso_now()
+    with _db_lock:
+        conn = _connect()
+        try:
+            existing = conn.execute(
+                "SELECT created_at FROM posts WHERE slug = ?", (slug,)
+            ).fetchone()
+            if existing is None:
+                action = "create"
+                conn.execute(
+                    "INSERT INTO posts (slug, raw, created_at, updated_at, deleted_at) "
+                    "VALUES (?, ?, ?, ?, NULL)",
+                    (slug, raw, now, now),
+                )
+            else:
+                action = "update"
+                conn.execute(
+                    "UPDATE posts SET raw = ?, updated_at = ?, deleted_at = NULL WHERE slug = ?",
+                    (raw, now, slug),
+                )
+            conn.execute(
+                "INSERT INTO post_revisions (slug, raw, saved_at, action) VALUES (?, ?, ?, ?)",
+                (slug, raw, now, action),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 class PostNotFoundError(Exception):
@@ -512,24 +544,56 @@ class PostNotFoundError(Exception):
 
 
 def delete_post(slug: str) -> None:
-    path = _safe_posts_path(slug)
-    if os.path.isfile(path):
-        os.unlink(path)
-        return
-    if slug in repo_posts():
-        raise RepoOnlyPostError("no se pueden eliminar posts del repositorio")
-    raise PostNotFoundError("post no encontrado")
+    _validate_slug(slug)
+    ensure_dirs()
+    now = iso_now()
+    with _db_lock:
+        conn = _connect()
+        try:
+            row = conn.execute(
+                "SELECT raw FROM posts WHERE slug = ? AND deleted_at IS NULL", (slug,)
+            ).fetchone()
+            if row is None:
+                raise PostNotFoundError("post no encontrado")
+            conn.execute("UPDATE posts SET deleted_at = ? WHERE slug = ?", (now, slug))
+            conn.execute(
+                "INSERT INTO post_revisions (slug, raw, saved_at, action) VALUES (?, ?, ?, ?)",
+                (slug, row["raw"], now, "delete"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def restore_post(slug: str) -> None:
+    _validate_slug(slug)
+    ensure_dirs()
+    now = iso_now()
+    with _db_lock:
+        conn = _connect()
+        try:
+            row = conn.execute("SELECT raw FROM posts WHERE slug = ?", (slug,)).fetchone()
+            if row is None:
+                raise PostNotFoundError("post no encontrado")
+            conn.execute("UPDATE posts SET deleted_at = NULL WHERE slug = ?", (slug,))
+            conn.execute(
+                "INSERT INTO post_revisions (slug, raw, saved_at, action) VALUES (?, ?, ?, ?)",
+                (slug, row["raw"], now, "restore"),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def is_draft_slug(slug: str) -> bool:
     try:
-        path = _safe_posts_path(slug)
-        if not os.path.isfile(path):
+        found = read_post(slug)
+        if found is None:
             return False
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            fields, _ = parse_frontmatter(fh.read())
+        _source, raw = found
+        fields, _ = parse_frontmatter(raw)
         return bool(fields and _parse_bool(fields.get("draft")))
-    except (OSError, ValueError):
+    except (OSError, ValueError, sqlite3.Error):
         return False
 
 
@@ -553,51 +617,48 @@ class PublishError(Exception):
 
 
 def _sync_posts() -> None:
-    """Reinicia la copia de posts del repo desde la imagen y aplica /data/posts.
-
-    Así los posts del repo nunca se pierden (si se borra una copia del editor,
-    vuelve el original) y cada slug del editor sobrescribe al del repo.
-    """
+    """Regenerate /app/src/content/blog from the active posts in the database."""
+    ensure_dirs()
     os.makedirs(APP_DIR, exist_ok=True)
-    if os.path.isdir(PRISTINE_BLOG_DIR):
-        if os.path.isdir(BLOG_CONTENT_DIR):
-            shutil.rmtree(BLOG_CONTENT_DIR)
-        elif os.path.exists(BLOG_CONTENT_DIR):
-            os.unlink(BLOG_CONTENT_DIR)
-        shutil.copytree(PRISTINE_BLOG_DIR, BLOG_CONTENT_DIR)
-    else:
-        os.makedirs(BLOG_CONTENT_DIR, exist_ok=True)
+    os.makedirs(BLOG_CONTENT_DIR, exist_ok=True)
 
-    repo_by_slug: dict[str, list[str]] = {}
-    for name in sorted(os.listdir(BLOG_CONTENT_DIR)):
-        if name.endswith(".md"):
-            repo_by_slug.setdefault(derive_slug(name), []).append(name)
-
-    if not os.path.isdir(POSTS_DIR):
-        return
-    for name in sorted(os.listdir(POSTS_DIR)):
+    for name in os.listdir(BLOG_CONTENT_DIR):
         if not name.endswith(".md"):
             continue
-        source = os.path.join(POSTS_DIR, name)
-        if not os.path.isfile(source):
-            continue
-        real_source = os.path.realpath(source)
-        if not real_source.startswith(os.path.realpath(POSTS_DIR) + os.sep):
-            continue
-        slug = name[:-3]
-        targets = repo_by_slug.get(slug) or [name]
-        for target_name in targets:
-            target = os.path.join(BLOG_CONTENT_DIR, target_name)
-            tmp = target + f".tmp.{os.getpid()}.{threading.get_ident()}"
+        path = os.path.join(BLOG_CONTENT_DIR, name)
+        if os.path.isfile(path) or os.path.islink(path):
             try:
-                shutil.copyfile(source, tmp)
-                os.replace(tmp, target)
-            finally:
-                if os.path.exists(tmp):
-                    try:
-                        os.unlink(tmp)
-                    except OSError:
-                        pass
+                os.unlink(path)
+            except OSError:
+                pass
+
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT slug, raw FROM posts WHERE deleted_at IS NULL ORDER BY slug"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    for row in rows:
+        slug = row["slug"]
+        if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+            continue
+        target = os.path.join(BLOG_CONTENT_DIR, f"{slug}.md")
+        tmp = target + f".tmp.{os.getpid()}.{threading.get_ident()}"
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="") as fh:
+                fh.write(row["raw"])
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, target)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
 
 
 def _make_build_id() -> str:
@@ -721,7 +782,7 @@ def _run_pipeline(slugs: list[str]) -> None:
                 continue
             if is_draft_slug(slug):
                 continue
-            post_file = os.path.join(POSTS_DIR, f"{slug}.md")
+            post_file = os.path.join(BLOG_CONTENT_DIR, f"{slug}.md")
             if not os.path.isfile(post_file):
                 continue
             if post_lang(post_file) == "en":
