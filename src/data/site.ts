@@ -7,6 +7,7 @@ const links = {
   main: 'https://chewi.dev',
   github: 'https://github.com/darwingtx',
   linkedin: 'https://linkedin.com/in/darwincastao',
+  instagram: 'https://www.instagram.com/chewi_dw/',
   email: 'dc162005@gmail.com',
 } as const;
 
@@ -27,6 +28,7 @@ export const site = {
     links: [
       { label: { es: 'GitHub', en: 'GitHub' }, href: links.github },
       { label: { es: 'LinkedIn', en: 'LinkedIn' }, href: links.linkedin },
+      { label: { es: 'Instagram', en: 'Instagram' }, href: links.instagram },
       { label: { es: 'chewi.dev', en: 'chewi.dev' }, href: links.main },
       { label: { es: 'Correo', en: 'Email' }, href: `mailto:${links.email}` },
     ],
