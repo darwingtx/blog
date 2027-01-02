@@ -33,6 +33,7 @@ HASH_BYTES = 32
 COOKIE_NAME = "blog_sid"
 COOKIE_MAX_AGE = 2592000  # 30 días
 MAX_BODY_BYTES = 300 * 1024
+MAX_RESEARCH_BODY_BYTES = 512 * 1024
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 RATE_LIMIT_MAX = 5
 RATE_LIMIT_WINDOW = 15 * 60
@@ -246,7 +247,9 @@ class Handler(BaseHTTPRequestHandler):
     def _is_authenticated(self) -> bool:
         return verify_session(self._cookies().get(COOKIE_NAME))
 
-    def _read_json_body(self, *, allow_empty: bool = False) -> dict[str, Any]:
+    def _read_json_body(
+        self, *, allow_empty: bool = False, max_bytes: int = MAX_BODY_BYTES
+    ) -> dict[str, Any]:
         content_length_raw = self.headers.get("Content-Length")
         try:
             length = int(content_length_raw) if content_length_raw is not None else 0
@@ -254,8 +257,8 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, "Content-Length inválido") from exc
         if length < 0:
             raise HttpError(400, "Content-Length inválido")
-        if length > MAX_BODY_BYTES:
-            raise HttpError(413, "cuerpo demasiado grande (máximo 300 KB)")
+        if length > max_bytes:
+            raise HttpError(413, f"cuerpo demasiado grande (máximo {max_bytes // 1024} KB)")
         content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         if length == 0:
             if allow_empty:
@@ -353,6 +356,39 @@ class Handler(BaseHTTPRequestHandler):
             _source, raw = found
             self._send_json(200, {"slug": slug, "raw": raw})
             return
+        if path == "/api/research":
+            slug = (query.get("slug") or [""])[0]
+            try:
+                payload = publish.read_research(slug)
+            except ValueError:
+                raise HttpError(400, "slug inválido")
+            self._send_json(200, payload)
+            return
+        if path == "/api/zettels":
+            q = (query.get("q") or [""])[0]
+            try:
+                zettels = publish.list_zettels(q)
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, {"zettels": zettels})
+            return
+        if path == "/api/zettel":
+            raw_id = (query.get("id") or [""])[0]
+            try:
+                zettel_id = int(raw_id)
+            except (TypeError, ValueError):
+                raise HttpError(400, "id inválido")
+            if zettel_id <= 0:
+                raise HttpError(400, "id inválido")
+            try:
+                payload = publish.read_zettel(zettel_id)
+            except publish.ZettelNotFoundError:
+                self._send_error_json(404, "nota no encontrada")
+                return
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, payload)
+            return
         if path == "/api/status":
             self._send_json(200, publish.status_payload())
             return
@@ -394,6 +430,34 @@ class Handler(BaseHTTPRequestHandler):
             publish.manager.trigger()
             self._send_json(200, {"ok": True, "slug": slug, "publish": "queued"})
             return
+        if path == "/api/research/move":
+            data = self._read_json_body(max_bytes=MAX_RESEARCH_BODY_BYTES)
+            old_slug = data.get("from")
+            new_slug = data.get("to")
+            try:
+                publish.move_research(old_slug, new_slug)
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, {"ok": True})
+            return
+        if path == "/api/zettel/delete":
+            data = self._read_json_body(max_bytes=MAX_RESEARCH_BODY_BYTES)
+            zettel_id = data.get("id")
+            if (
+                isinstance(zettel_id, bool)
+                or not isinstance(zettel_id, int)
+                or zettel_id <= 0
+            ):
+                raise HttpError(400, "id inválido")
+            try:
+                publish.delete_zettel(zettel_id)
+            except publish.ZettelNotFoundError:
+                self._send_error_json(404, "nota no encontrada")
+                return
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, {"ok": True})
+            return
         if path == "/api/publish":
             self._read_json_body(allow_empty=True)
             publish.manager.trigger()
@@ -408,6 +472,36 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._is_authenticated():
             self._send_error_json(401, "no autorizado")
+            return
+        if path == "/api/research":
+            data = self._read_json_body(max_bytes=MAX_RESEARCH_BODY_BYTES)
+            try:
+                saved = publish.write_research(
+                    data.get("slug"), data.get("notes"), data.get("sources")
+                )
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, saved)
+            return
+        if path == "/api/zettel":
+            data = self._read_json_body(max_bytes=MAX_RESEARCH_BODY_BYTES)
+            note_id = data.get("id")
+            if note_id is not None and (
+                isinstance(note_id, bool)
+                or not isinstance(note_id, int)
+                or note_id <= 0
+            ):
+                raise HttpError(400, "id de nota inválido")
+            try:
+                saved = publish.write_zettel(
+                    note_id, data.get("title"), data.get("body")
+                )
+            except publish.ZettelNotFoundError:
+                self._send_error_json(404, "nota no encontrada")
+                return
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            self._send_json(200, saved)
             return
         if path != "/api/post":
             self._send_error_json(404, "no encontrado")
