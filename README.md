@@ -175,22 +175,23 @@ container.
   only when present and the language is `en`; the build checks `en/blog/<slug>/index.html` for English posts.
   The Markdown body has a formatting toolbar (H2/H3, bold, italic, strike, lists, quote, inline and fenced
   code, link, separator; Ctrl/Cmd+B and Ctrl/Cmd+I work in the textarea) and a live preview. **Guardar**
-  (Ctrl/Cmd+S) calls `PUT /api/post` and triggers the background build; **Publicar** calls
-  `POST /api/publish`; **Eliminar** deletes any post (soft delete in the database, copy kept in
-  `post_revisions`). `/data/posts/` remains only as a legacy copy: imported once at boot and never read or
-  copied into builds again. While a build runs, the editor shows a spinner with `Publicando…` and
-  `Estado: building`; when it settles the message becomes `Publicado · HH:MM:SS` (or
-  `Error al publicar: …` on failure) and the bottom bar shows `Estado:` and `Último despliegue:`, refreshing
-  every 2 s until the build finishes.
+  (Ctrl/Cmd+S) calls `PUT /api/post` and only saves the working copy; **Publicar** saves the form, calls
+  `POST /api/publish` with the slug and triggers the background build; **Eliminar** deletes any post (soft
+  delete in the database, copy kept in `post_revisions`). `/data/posts/` remains only as a legacy copy:
+  imported once at boot and never read or copied into builds again. While a build runs, the editor shows a
+  spinner with `Publicando…` and `Estado: building`; when it settles the message becomes
+  `Publicado · HH:MM:SS` (or `Error al publicar: …` on failure) and the bottom bar shows `Estado:` and
+  `Último despliegue:`, refreshing every 2 s until the build finishes. See
+  **Publication states and scheduled publishing (SPEC-16)** below for the four post states and scheduling.
 
 - **Hot publishing**: the API (`editor/server.py`, Python 3 stdlib, listening only on `127.0.0.1:8096`)
-  queues the build on a thread that regenerates `/app/src/content/blog/` with one `<slug>.md` per active post
-  in Neon Postgres (removing previous `.md` files), runs
+  queues the build on a thread that regenerates `/app/src/content/blog/` with one `<slug>.md` per active
+  published post in Neon Postgres (removing previous `.md` files), runs
   `node node_modules/astro/bin/astro.mjs build --outDir /app/dist.tmp` without `npm install`, copies the
   result to `/data/site/build-<ts>/`, checks the key routes and swaps the `/data/site/current` symlink
   atomically. nginx uses `root /data/site/current;`, so the new build is served immediately without
   restarting the container. If the build fails (`state.json` → `error`), the previous build stays live.
-  Drafts are listed in the editor but Astro excludes them from the public site.
+  Drafts and unpublished edits are listed in the editor but never written to the public content directory.
 
 - **Rollback**: previous builds stay in `/data/site/build-<ts>/`; just
   `ln -sfn build-<previous-ts> /data/site/current` (on the host over `data/site/current` or via
@@ -270,6 +271,47 @@ unauthenticated route.
   also moves `zettel_posts`). Tables `zettels`, `zettel_links`, `zettel_posts` and `zettel_revisions`
   (first snapshot plus throttled updates every ≥300 s, pruned to 50) are created idempotently by
   `_apply_schema()`. Note bodies and titles are never logged.
+
+## Publication states and scheduled publishing (SPEC-16)
+
+Saving never publishes. Every post keeps a working copy in `posts.raw` (what the editor edits) and a
+published copy in `posts.published_raw` (what the public build serves), plus `published_at` and
+`scheduled_for` UTC timestamps.
+
+- **Guardar** (`PUT /api/post`) only saves `raw` and `updated_at`; it does not trigger a build. The public
+  site keeps serving the previous `published_raw` and the message is `Guardado · HH:MM:SS` with no spinner
+  or status polling.
+- **Publicar** saves the form first, then calls `POST /api/publish` with `{slug}`. The server sets
+  `published_raw = publishable_raw(raw)` (frontmatter `draft` forced to `false`; if there is no `draft`
+  line it is added after `title`, and raw without frontmatter is left untouched), sets
+  `published_at = now`, clears `scheduled_for`, inserts a `post_revisions` row (`action = 'publish'`) and
+  starts the Astro rebuild. The working `raw` is not modified.
+- **Four derived states** (never stored; exposed by `GET /api/posts` and `GET /api/post` as `state`,
+  `published_at` and `scheduled_for`):
+  - `borrador` — no `published_raw` and no pending schedule. Never written to the build.
+  - `publicado` — `published_raw` exists and `raw == published_raw`, no pending schedule.
+  - `cambios_sin_publicar` — `published_raw` exists and `raw != published_raw`, no pending schedule; only
+    the old `published_raw` is built.
+  - `programado` — `scheduled_for IS NOT NULL` (wins over the other states until published or cleared).
+- **Programar** — `POST /api/post/schedule` with `{slug, scheduled_for}` accepts a future ISO-8601
+  timestamp with timezone (`Z` or `±HH:MM`), normalizes it to UTC `YYYY-MM-DDTHH:MM:SSZ`, or clears it with
+  `null`/empty string. Validation errors return 400 with a Spanish message; missing posts return 404. The
+  editor converts the local `datetime-local` value to UTC. Manually publishing clears a pending schedule.
+- **Scheduler** — the editor API starts a daemon thread (`editor/server.py`) that wakes every ~15 s, calls
+  `publish.publish_due_scheduled()`, publishes due active posts with `action = 'publish_scheduled'` and
+  triggers one rebuild if any were published. State lives in Postgres, so a schedule missed while the
+  container was down publishes on the first tick after boot. Errors are logged without bodies or secrets
+  and never kill the thread.
+- **Storage migration** — `_DB_SCHEMA` idempotently adds `published_raw`, `published_at`, `scheduled_for`
+  and the partial index `posts_scheduled_idx`; `_migrate_publish_state(conn)` runs once (meta key
+  `publish_state_v1`) and seeds `published_raw = raw` and `published_at = COALESCE(updated_at, created_at)`
+  for active rows whose frontmatter `draft` is not true. Deleting a post and `restore_post` keep their
+  existing behaviour; delete still triggers a rebuild.
+- **UI** — the form shows a state badge next to Guardar/Publicar and a **Programar publicación** block
+  (`datetime-local` + Programar / Quitar programación), the post list shows compact colored state badges
+  next to the `ES`/`EN` and research indicators, and the live preview shows state-driven badges (borrador,
+  cambios sin publicar, programado). If other posts have unpublished changes after publishing, a
+  non-blocking note reads `Otros N posts tienen cambios sin publicar`.
 
 ## Deploying
 

@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>blog.chewi.dev · editor</title>
-  <link rel="stylesheet" href="/admin/editor.css?v=6">
-  <script src="/admin/editor.js?v=6" defer></script>
+  <link rel="stylesheet" href="/admin/editor.css?v=7">
+  <script src="/admin/editor.js?v=7" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -146,10 +146,20 @@
             <button id="save-btn" type="submit" class="btn btn-primary">Guardar</button>
             <button id="publish-btn" type="button" class="btn btn-secondary">Publicar</button>
             <button id="delete-btn" type="button" class="btn btn-danger">Eliminar</button>
+            <span id="post-state-badge" class="state-badge" hidden></span>
             <span class="form-status">
               <span id="form-spinner" class="spinner" aria-hidden="true"></span>
               <span id="form-msg" class="form-msg" role="status" aria-live="polite"></span>
+              <span id="form-note" class="form-note" role="status" aria-live="polite" hidden></span>
             </span>
+          </div>
+          <div class="schedule-controls">
+            <label for="f-schedule">Programar publicación</label>
+            <div class="schedule-row">
+              <input id="f-schedule" type="datetime-local" step="60">
+              <button id="schedule-btn" type="button" class="btn btn-secondary btn-small">Programar</button>
+              <button id="unschedule-btn" type="button" class="btn btn-ghost btn-small" hidden>Quitar programación</button>
+            </div>
           </div>
         </form>
 

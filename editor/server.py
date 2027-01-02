@@ -347,14 +347,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/post":
             slug = (query.get("slug") or [""])[0]
             try:
-                found = publish.read_post(slug)
+                detail = publish.read_post_detail(slug)
             except ValueError:
                 raise HttpError(400, "slug inválido")
-            if found is None:
+            if detail is None:
                 self._send_error_json(404, "post no encontrado")
                 return
-            _source, raw = found
-            self._send_json(200, {"slug": slug, "raw": raw})
+            self._send_json(200, detail)
             return
         if path == "/api/research":
             slug = (query.get("slug") or [""])[0]
@@ -459,9 +458,35 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True})
             return
         if path == "/api/publish":
-            self._read_json_body(allow_empty=True)
-            publish.manager.trigger()
-            self._send_json(200, {"ok": True, "publish": "queued"})
+            data = self._read_json_body()
+            slug = data.get("slug")
+            if not isinstance(slug, str) or not publish.SLUG_RE.fullmatch(slug):
+                raise HttpError(400, "slug inválido")
+            try:
+                publish.publish_post(slug)
+            except ValueError:
+                raise HttpError(400, "slug inválido")
+            except publish.PostNotFoundError as exc:
+                self._send_error_json(404, str(exc))
+                return
+            publish.manager.trigger(slug)
+            self._send_json(200, {"ok": True, "state": "publicado"})
+            return
+        if path == "/api/post/schedule":
+            data = self._read_json_body()
+            slug = data.get("slug")
+            if not isinstance(slug, str) or not publish.SLUG_RE.fullmatch(slug):
+                raise HttpError(400, "slug inválido")
+            try:
+                updated = publish.schedule_post(slug, data.get("scheduled_for"))
+            except ValueError as exc:
+                raise HttpError(400, str(exc))
+            except publish.PostNotFoundError as exc:
+                self._send_error_json(404, str(exc))
+                return
+            payload = {"ok": True}
+            payload.update(updated)
+            self._send_json(200, payload)
             return
         self._send_error_json(404, "no encontrado")
 
@@ -523,8 +548,7 @@ class Handler(BaseHTTPRequestHandler):
             publish.write_post(slug, raw)
         except ValueError as exc:
             raise HttpError(400, str(exc))
-        publish.manager.trigger(slug)
-        self._send_json(200, {"ok": True, "slug": slug, "publish": "queued"})
+        self._send_json(200, {"ok": True, "slug": slug})
 
     def _handle_upload(self, query: dict[str, list[str]]) -> None:
         mime = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
@@ -593,12 +617,35 @@ class EditorHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
+SCHEDULER_INTERVAL = 15
+
+
+def scheduler_loop() -> None:
+    while True:
+        time.sleep(SCHEDULER_INTERVAL)
+        try:
+            slugs = publish.publish_due_scheduled()
+            if slugs:
+                sys.stdout.write(f"[editor] publicación programada: {slugs}\n")
+                sys.stdout.flush()
+                publish.manager.trigger(slugs[0])
+        except Exception as exc:  # noqa: BLE001 - el hilo nunca debe morir
+            sys.stdout.write(
+                f"[editor] error en el programador: {exc.__class__.__name__}\n"
+            )
+            sys.stdout.flush()
+
+
 def main() -> int:
     publish.ensure_state()
     ensure_secret()
     # Reconstruye en cuanto arranca el contenedor: una imagen nueva (código o
     # base de datos) no debe quedar tapada por la build anterior de /data/site.
     publish.manager.trigger()
+    scheduler = threading.Thread(
+        target=scheduler_loop, name="blog-scheduler", daemon=True
+    )
+    scheduler.start()
     server = EditorHTTPServer((LISTEN_HOST, LISTEN_PORT), Handler)
     sys.stdout.write(f"[editor] API escuchando en http://{LISTEN_HOST}:{LISTEN_PORT}\n")
     sys.stdout.flush()

@@ -433,6 +433,60 @@
       .replace(/^-+|-+$/g, '');
   }
 
+  const POST_STATES = ['borrador', 'publicado', 'cambios_sin_publicar', 'programado'];
+
+  function normalizePostState(value) {
+    return POST_STATES.includes(value) ? value : '';
+  }
+
+  function formatLocalDate(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('es-CO');
+  }
+
+  function formatLocalDateTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString('es-CO');
+  }
+
+  function postStateBadgeText(stateKey, publishedAt, scheduledFor) {
+    switch (stateKey) {
+      case 'borrador':
+        return 'Borrador';
+      case 'publicado': {
+        const dateText = formatLocalDate(publishedAt);
+        return dateText ? `Publicado · ${dateText}` : 'Publicado';
+      }
+      case 'cambios_sin_publicar':
+        return 'Cambios sin publicar';
+      case 'programado': {
+        const dateText = formatLocalDateTime(scheduledFor);
+        return dateText ? `Programado · ${dateText}` : 'Programado';
+      }
+      default:
+        return '';
+    }
+  }
+
+  function postStateShortText(stateKey) {
+    switch (stateKey) {
+      case 'borrador':
+        return 'Borrador';
+      case 'publicado':
+        return 'Publicado';
+      case 'cambios_sin_publicar':
+        return 'Cambios sin publicar';
+      case 'programado':
+        return 'Programado';
+      default:
+        return '';
+    }
+  }
+
   function renderPreviewHtml(data) {
     const title = String(data.title || '').trim();
     const body = String(data.body || '');
@@ -445,10 +499,23 @@
     metaParts.push(`${readingTime} ${readingLabel}`);
     const coverRaw = String(data.cover || '').trim();
     const cover = coverRaw ? sanitizeUrl(coverRaw) : null;
+    const previewState =
+      typeof data.state === 'string'
+        ? normalizePostState(data.state)
+        : data.state === undefined && data.draft
+          ? 'borrador'
+          : '';
 
     let html = '';
-    if (data.draft) {
-      html += '<div class="pv-draft">Borrador · no visible en el sitio</div>';
+    if (previewState === 'borrador') {
+      html += '<div class="pv-draft pv-state-borrador">Borrador · no visible en el sitio</div>';
+    } else if (previewState === 'cambios_sin_publicar') {
+      html +=
+        '<div class="pv-draft pv-state-cambios_sin_publicar">Cambios sin publicar · el sitio muestra la versión publicada</div>';
+    } else if (previewState === 'programado') {
+      const when = formatLocalDateTime(data.scheduled_for || data.scheduledFor || '');
+      const text = when ? `Programado · se publicará ${when}` : 'Programado';
+      html += `<div class="pv-draft pv-state-programado">${escapeHtml(text)}</div>`;
     }
     html += '<header class="pv-header">';
     if (title) {
@@ -479,6 +546,9 @@
       sanitizeUrl,
       calculateReadingTime,
       formatPreviewDate,
+      formatLocalDate,
+      formatLocalDateTime,
+      normalizePostState,
     };
   }
 
@@ -568,6 +638,11 @@
   const saveBtn = $('save-btn');
   const publishBtn = $('publish-btn');
   const deleteBtn = $('delete-btn');
+  const postStateBadge = $('post-state-badge');
+  const formNote = $('form-note');
+  const scheduleInput = $('f-schedule');
+  const scheduleBtn = $('schedule-btn');
+  const unscheduleBtn = $('unschedule-btn');
   const formSpinner = $('form-spinner');
   const formMsg = $('form-msg');
   const stateSpinner = $('state-spinner');
@@ -613,6 +688,9 @@
     lastStatus: null,
     saving: false,
     previewTimer: null,
+    postState: '',
+    publishedAt: null,
+    scheduledFor: null,
     zettelId: null,
     zettels: [],
     zettelDirty: false,
@@ -664,6 +742,80 @@
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
     return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function toLocalDatetimeInput(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function renderPostStateBadge() {
+    if (!postStateBadge) return;
+    const stateKey = normalizePostState(state.postState);
+    if (!state.currentSlug || !stateKey) {
+      postStateBadge.hidden = true;
+      postStateBadge.textContent = '';
+      postStateBadge.className = 'state-badge';
+      return;
+    }
+    postStateBadge.className = `state-badge state-${stateKey}`;
+    postStateBadge.textContent = postStateBadgeText(
+      stateKey,
+      state.publishedAt,
+      state.scheduledFor
+    );
+    postStateBadge.hidden = false;
+  }
+
+  function updateScheduleControls() {
+    if (unscheduleBtn) {
+      unscheduleBtn.hidden = !state.scheduledFor;
+    }
+  }
+
+  function updatePublishNote() {
+    if (!formNote) return;
+    const count = state.posts.filter(
+      (post) =>
+        post &&
+        post.slug !== state.currentSlug &&
+        post.state === 'cambios_sin_publicar'
+    ).length;
+    if (count > 0) {
+      formNote.textContent = `Otros ${count} posts tienen cambios sin publicar`;
+      formNote.hidden = false;
+    } else {
+      formNote.textContent = '';
+      formNote.hidden = true;
+    }
+  }
+
+  function setCurrentPostMeta(meta) {
+    const data = meta && typeof meta === 'object' ? meta : null;
+    state.postState = data ? normalizePostState(data.state) : '';
+    state.publishedAt = data && data.published_at ? data.published_at : null;
+    state.scheduledFor = data && data.scheduled_for ? data.scheduled_for : null;
+    renderPostStateBadge();
+    updateScheduleControls();
+    updatePublishNote();
+    renderPreviewNow();
+  }
+
+  function syncCurrentMetaFromList() {
+    if (!state.currentSlug) {
+      setCurrentPostMeta(null);
+      return;
+    }
+    const post = state.posts.find((item) => item.slug === state.currentSlug);
+    if (post) {
+      setCurrentPostMeta(post);
+      return;
+    }
+    renderPostStateBadge();
+    updateScheduleControls();
+    updatePublishNote();
   }
 
   function slugify(text) {
@@ -854,6 +1006,9 @@
       body: bodyInput.value,
       cover: coverInput.value,
       draft: draftInput.checked,
+      state: state.postState || null,
+      published_at: state.publishedAt,
+      scheduled_for: state.scheduledFor,
     });
   }
 
@@ -2271,6 +2426,14 @@
       dateSpan.textContent = post.date || 'sin fecha';
       meta.appendChild(dateSpan);
 
+      const postStateKey =
+        normalizePostState(post.state) ||
+        (post.scheduled_for ? 'programado' : post.published_at ? 'publicado' : 'borrador');
+      const stateChip = document.createElement('span');
+      stateChip.className = `state-badge post-state-badge state-${postStateKey}`;
+      stateChip.textContent = postStateShortText(postStateKey);
+      meta.appendChild(stateChip);
+
       const langChip = document.createElement('span');
       langChip.className = 'chip chip-lang';
       langChip.textContent = post.lang === 'en' ? 'EN' : 'ES';
@@ -2323,6 +2486,10 @@
     }
     state.posts = Array.isArray(result.data) ? result.data : [];
     renderPostList();
+    updatePublishNote();
+    if (state.currentSlug) {
+      syncCurrentMetaFromList();
+    }
   }
 
   async function loadPost(slug) {
@@ -2351,6 +2518,14 @@
     resetImagePanel();
     setMessage('');
     updateDeleteButton();
+    if (scheduleInput) {
+      scheduleInput.value = toLocalDatetimeInput(result.data.scheduled_for || '');
+    }
+    setCurrentPostMeta({
+      state: result.data.state,
+      published_at: result.data.published_at,
+      scheduled_for: result.data.scheduled_for,
+    });
     renderPostList();
     setDirty(false);
     renderPreviewNow();
@@ -2383,6 +2558,8 @@
     resetImagePanel();
     setMessage('');
     updateDeleteButton();
+    if (scheduleInput) scheduleInput.value = '';
+    setCurrentPostMeta(null);
     renderPostList();
     setDirty(false);
     renderPreviewNow();
@@ -2547,6 +2724,84 @@
     pollStatus(previousBuild);
   }
 
+  function validatePostForm() {
+    const title = titleInput.value.trim();
+    const slug = slugInput.value.trim();
+    const description = descriptionInput.value.trim();
+    const date = dateInput.value;
+
+    if (!title) {
+      setMessage('El título es obligatorio.', true);
+      titleInput.focus();
+      return null;
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      setMessage('Slug inválido: usa minúsculas, números y guiones.', true);
+      slugInput.focus();
+      return null;
+    }
+    if (!date) {
+      setMessage('La fecha es obligatoria.', true);
+      dateInput.focus();
+      return null;
+    }
+    if (!description) {
+      setMessage('La descripción es obligatoria.', true);
+      descriptionInput.focus();
+      return null;
+    }
+    if (description.length > 200) {
+      setMessage('La descripción admite como máximo 200 caracteres.', true);
+      descriptionInput.focus();
+      return null;
+    }
+    const lang = langInput.value === 'en' ? 'en' : 'es';
+    const translationOf = lang === 'en' ? translationOfInput.value.trim() : '';
+    if (translationOf && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(translationOf)) {
+      setMessage('Traducción de: usa un slug válido en minúsculas, números y guiones.', true);
+      translationOfInput.focus();
+      return null;
+    }
+    return { slug, raw: buildRaw() };
+  }
+
+  async function persistPost(payload) {
+    const previousSlug = state.currentSlug;
+    const result = await apiJson('/api/post', {
+      method: 'PUT',
+      body: { slug: payload.slug, raw: payload.raw },
+    });
+    if (!result.ok) {
+      setMessage((result.data && result.data.error) || 'No se pudo guardar el post.', true);
+      return { ok: false };
+    }
+    setDirty(false);
+    const savedSlug = (result.data && result.data.slug) || payload.slug;
+    if (previousSlug && previousSlug !== savedSlug) {
+      await flushResearchSave();
+      try {
+        await apiJson('/api/research/move', {
+          method: 'POST',
+          body: { from: previousSlug, to: savedSlug },
+        });
+      } catch (err) {
+        if (err && err.message === 'no autorizado') throw err;
+      }
+    }
+    state.currentSlug = savedSlug;
+    state.slugTouched = true;
+    refreshCoverPreview();
+    updateDeleteButton();
+    if (previousSlug !== savedSlug) {
+      await loadResearch(savedSlug);
+    }
+    await loadUploads();
+    await loadPosts();
+    syncCurrentMetaFromList();
+    renderPreviewNow();
+    return { ok: true, slug: savedSlug };
+  }
+
   // --- acciones ------------------------------------------------------------
 
   loginForm.addEventListener('submit', async (event) => {
@@ -2616,85 +2871,16 @@
   postForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (state.saving) return;
+    const payload = validatePostForm();
+    if (!payload) return;
 
-    const title = titleInput.value.trim();
-    const slug = slugInput.value.trim();
-    const description = descriptionInput.value.trim();
-    const date = dateInput.value;
-
-    if (!title) {
-      setMessage('El título es obligatorio.', true);
-      titleInput.focus();
-      return;
-    }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      setMessage('Slug inválido: usa minúsculas, números y guiones.', true);
-      slugInput.focus();
-      return;
-    }
-    if (!date) {
-      setMessage('La fecha es obligatoria.', true);
-      dateInput.focus();
-      return;
-    }
-    if (!description) {
-      setMessage('La descripción es obligatoria.', true);
-      descriptionInput.focus();
-      return;
-    }
-    if (description.length > 200) {
-      setMessage('La descripción admite como máximo 200 caracteres.', true);
-      descriptionInput.focus();
-      return;
-    }
-    const lang = langInput.value === 'en' ? 'en' : 'es';
-    const translationOf = lang === 'en' ? translationOfInput.value.trim() : '';
-    if (translationOf && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(translationOf)) {
-      setMessage('Traducción de: usa un slug válido en minúsculas, números y guiones.', true);
-      translationOfInput.focus();
-      return;
-    }
-
-    const raw = buildRaw();
-    const previousBuild = state.lastStatus ? state.lastStatus.build : null;
-    const previousSlug = state.currentSlug;
     state.saving = true;
     saveBtn.disabled = true;
     setMessage('Guardando…');
-
     try {
-      const result = await apiJson('/api/post', {
-        method: 'PUT',
-        body: { slug, raw },
-      });
-      if (!result.ok) {
-        setMessage((result.data && result.data.error) || 'No se pudo guardar el post.', true);
-        return;
-      }
-      setDirty(false);
-      const savedSlug = result.data.slug || slug;
-      if (previousSlug && previousSlug !== savedSlug) {
-        await flushResearchSave();
-        try {
-          await apiJson('/api/research/move', {
-            method: 'POST',
-            body: { from: previousSlug, to: savedSlug },
-          });
-        } catch (err) {
-          if (err && err.message === 'no autorizado') throw err;
-        }
-      }
-      state.currentSlug = savedSlug;
-      state.slugTouched = true;
-      refreshCoverPreview();
-      updateDeleteButton();
-      if (previousSlug !== savedSlug) {
-        await loadResearch(savedSlug);
-      }
-      setMessage('Publicando…', false, true);
-      showBuildingStatus();
-      await loadUploads();
-      await refreshAfterChange(previousBuild);
+      const saved = await persistPost(payload);
+      if (!saved.ok) return;
+      setMessage(`Guardado · ${timeNow()}`);
     } catch (err) {
       if (err && err.message !== 'no autorizado') {
         setMessage('Error de red al guardar.', true);
@@ -2706,18 +2892,42 @@
   });
 
   publishBtn.addEventListener('click', async () => {
+    if (state.saving) return;
+    const payload = validatePostForm();
+    if (!payload) return;
     const previousBuild = state.lastStatus ? state.lastStatus.build : null;
+    state.saving = true;
+    saveBtn.disabled = true;
     publishBtn.disabled = true;
-    setMessage('Publicando…', false, true);
-    showBuildingStatus();
+    setMessage('Guardando…');
     try {
-      const result = await apiJson('/api/publish', { method: 'POST', body: {} });
+      const saved = await persistPost(payload);
+      if (!saved.ok) return;
+      const slug = saved.slug;
+      setMessage('Publicando…', false, true);
+      showBuildingStatus();
+      let result;
+      try {
+        result = await apiJson('/api/publish', {
+          method: 'POST',
+          body: { slug },
+        });
+      } catch (err) {
+        if (err && err.message !== 'no autorizado') {
+          setMessage('Error de red al publicar.', true);
+          renderStatus(state.lastStatus);
+        }
+        return;
+      }
       if (!result.ok) {
         setMessage((result.data && result.data.error) || 'No se pudo publicar.', true);
         renderStatus(state.lastStatus);
         return;
       }
-      setMessage('Publicando…', false, true);
+      await loadPosts();
+      syncCurrentMetaFromList();
+      if (!state.scheduledFor && scheduleInput) scheduleInput.value = '';
+      renderPreviewNow();
       pollStatus(previousBuild);
     } catch (err) {
       if (err && err.message !== 'no autorizado') {
@@ -2725,9 +2935,119 @@
         renderStatus(state.lastStatus);
       }
     } finally {
+      state.saving = false;
+      saveBtn.disabled = false;
       publishBtn.disabled = false;
     }
   });
+
+  if (scheduleBtn) {
+    scheduleBtn.addEventListener('click', async () => {
+      if (state.saving) return;
+      let slug = state.currentSlug;
+      const localValue = scheduleInput ? scheduleInput.value : '';
+      if (!slug) {
+        const payload = validatePostForm();
+        if (!payload) return;
+        state.saving = true;
+        saveBtn.disabled = true;
+        scheduleBtn.disabled = true;
+        setMessage('Guardando…');
+        try {
+          const saved = await persistPost(payload);
+          if (!saved.ok) return;
+          slug = saved.slug;
+        } catch (err) {
+          if (err && err.message !== 'no autorizado') {
+            setMessage('Error de red al guardar.', true);
+          }
+          return;
+        } finally {
+          state.saving = false;
+          saveBtn.disabled = false;
+          scheduleBtn.disabled = false;
+        }
+      }
+      if (!slug) return;
+      if (!localValue) {
+        setMessage('Elige una fecha y hora para programar.', true);
+        if (scheduleInput) scheduleInput.focus();
+        return;
+      }
+      const date = new Date(localValue);
+      if (Number.isNaN(date.getTime())) {
+        setMessage('Fecha y hora inválidas.', true);
+        if (scheduleInput) scheduleInput.focus();
+        return;
+      }
+      const iso = date.toISOString();
+      scheduleBtn.disabled = true;
+      setMessage('Programando…');
+      try {
+        const result = await apiJson('/api/post/schedule', {
+          method: 'POST',
+          body: { slug, scheduled_for: iso },
+        });
+        if (!result.ok) {
+          setMessage((result.data && result.data.error) || 'No se pudo programar.', true);
+          return;
+        }
+        const meta = result.data && typeof result.data === 'object' ? result.data : {};
+        const scheduled = meta.scheduled_for || iso;
+        setCurrentPostMeta({
+          state: meta.state || 'programado',
+          published_at: meta.published_at !== undefined ? meta.published_at : state.publishedAt,
+          scheduled_for: scheduled,
+        });
+        if (scheduleInput) scheduleInput.value = toLocalDatetimeInput(scheduled);
+        await loadPosts();
+        setMessage(`Programado · ${formatLocalDateTime(scheduled)}`);
+      } catch (err) {
+        if (err && err.message !== 'no autorizado') {
+          setMessage('Error de red al programar.', true);
+        }
+      } finally {
+        scheduleBtn.disabled = false;
+      }
+    });
+  }
+
+  if (unscheduleBtn) {
+    unscheduleBtn.addEventListener('click', async () => {
+      if (!state.currentSlug || state.saving) return;
+      const slug = state.currentSlug;
+      unscheduleBtn.disabled = true;
+      setMessage('Quitando programación…');
+      try {
+        const result = await apiJson('/api/post/schedule', {
+          method: 'POST',
+          body: { slug, scheduled_for: null },
+        });
+        if (!result.ok) {
+          setMessage(
+            (result.data && result.data.error) || 'No se pudo quitar la programación.',
+            true
+          );
+          return;
+        }
+        const meta = result.data && typeof result.data === 'object' ? result.data : {};
+        setCurrentPostMeta({
+          state: meta.state || state.postState,
+          published_at: meta.published_at !== undefined ? meta.published_at : state.publishedAt,
+          scheduled_for: null,
+        });
+        if (scheduleInput) scheduleInput.value = '';
+        await loadPosts();
+        setMessage('Programación eliminada');
+      } catch (err) {
+        if (err && err.message !== 'no autorizado') {
+          setMessage('Error de red al quitar la programación.', true);
+        }
+      } finally {
+        unscheduleBtn.disabled = false;
+      }
+    });
+  }
 
   deleteBtn.addEventListener('click', async () => {
     if (!state.currentSlug) return;
@@ -3174,6 +3494,9 @@
   renderZettelRelations(null);
   updateZettelDeleteButton();
   showZettelEditor(false);
+  renderPostStateBadge();
+  updateScheduleControls();
+  updatePublishNote();
 
   // --- arranque ------------------------------------------------------------
 
