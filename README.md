@@ -164,6 +164,9 @@ container.
   p=1, random 16-byte salt). If it does not exist yet, `/api/login` answers 503 explaining how to set it.
   The session cookie `blog_sid` is HttpOnly/Secure/SameSite=Lax (30 days) and signed with HMAC-SHA256 using
   `/data/editor/secret.key`. Secrets live only in `data/` on the host, never in git.
+  `password.hash` is the owner's credential: tests and automation must never delete or overwrite it
+  (use a throwaway `BLOG_DATA_DIR` instead). `/opt/homelab/scripts/backup.sh` backs up
+  `password.hash` + `secret.key` daily as `configs/blog-editor-auth-<ts>.tar.gz` (600).
 
 - **Write and publish**: open `/admin/`, press **Nuevo post** or pick one from the list; every post lives in
   Neon Postgres (`DATABASE_URL`) and carries the `bd` chip. Fill in title, slug, date, **Idioma** (`es`/`en`),
