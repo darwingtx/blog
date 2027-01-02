@@ -515,6 +515,48 @@
   const bodyInput = $('f-body');
   const mdToolbar = $('md-toolbar');
   const previewEl = $('preview');
+  const tabBtnPost = $('tab-btn-post');
+  const tabBtnResearch = $('tab-btn-research');
+  const tabBtnZettel = $('tab-btn-zettel');
+  const panelPost = $('panel-post');
+  const panelResearch = $('panel-research');
+  const panelZettel = $('panel-zettel');
+  const researchLocked = $('research-locked');
+  const researchFields = $('research-fields');
+  const notesInput = $('r-notes');
+  const notesToolbar = $('r-md-toolbar');
+  const notesSaveBtn = $('r-save-btn');
+  const notesStatus = $('r-notes-status');
+  const rLinkedZettels = $('r-linked-zettels');
+  const zNewBtn = $('z-new-btn');
+  const zSearch = $('z-search');
+  const zList = $('z-list');
+  const zEmpty = $('z-empty');
+  const zettelForm = $('zettel-form');
+  const zTitleInput = $('z-title');
+  const zBodyInput = $('z-body');
+  const zToolbar = $('z-md-toolbar');
+  const zSaveBtn = $('z-save-btn');
+  const zStatus = $('z-status');
+  const zDeleteBtn = $('z-delete-btn');
+  const zLinksBlock = $('z-links');
+  const zBacklinksBlock = $('z-backlinks');
+  const zPostsBlock = $('z-posts');
+  const sourceForm = $('source-form');
+  const sourceTitleInput = $('s-title');
+  const sourceUrlInput = $('s-url');
+  const sourceKindSelect = $('s-kind');
+  const sourceAuthorsInput = $('s-authors');
+  const sourceYearInput = $('s-year');
+  const sourceStatusSelect = $('s-status');
+  const sourceQuoteInput = $('s-quote');
+  const sourceAnnotationInput = $('s-annotation');
+  const sourceSubmitBtn = $('source-submit');
+  const sourceCancelBtn = $('source-cancel');
+  const sourceError = $('source-error');
+  const sourcesList = $('sources-list');
+  const sourcesCount = $('sources-count');
+  const sourcesFilters = $('sources-filters');
   const openImageBtn = $('open-image-btn');
   const imagePanel = $('image-panel');
   const imageFileInput = $('f-image-file');
@@ -538,6 +580,24 @@
   const POLL_INTERVAL_MS = 2000;
   const POLL_MAX_ATTEMPTS = 90;
   const POLL_UNCHANGED_MS = 15000;
+  const RESEARCH_SAVE_DEBOUNCE_MS = 1200;
+  const ZETTEL_SAVE_DEBOUNCE_MS = 1200;
+  const ZETTEL_SEARCH_DEBOUNCE_MS = 250;
+  const RESEARCH_KINDS = {
+    web: 'Página web',
+    paper: 'Paper',
+    libro: 'Libro',
+    video: 'Video',
+    repo: 'Repositorio',
+    otro: 'Otro',
+  };
+  const RESEARCH_STATUSES = {
+    por_leer: 'Por leer',
+    leyendo: 'Leyendo',
+    usado: 'Usado',
+    descartado: 'Descartado',
+  };
+  const RESEARCH_STATUS_ORDER = ['por_leer', 'leyendo', 'usado', 'descartado'];
 
   const state = {
     posts: [],
@@ -545,12 +605,44 @@
     extraLines: [],
     slugTouched: false,
     dirty: false,
+    researchDirty: false,
+    activeTab: 'post',
     pollTimer: null,
     pollAttempts: 0,
     pollGeneration: 0,
     lastStatus: null,
     saving: false,
     previewTimer: null,
+    zettelId: null,
+    zettels: [],
+    zettelDirty: false,
+    zettelsLoaded: false,
+    zettelSearch: '',
+    zettelData: null,
+    zettelSaving: false,
+    zettelQueued: false,
+    zettelSavePromise: null,
+    zettelDebounceTimer: null,
+    zettelLoadToken: 0,
+    zettelVersion: 0,
+    zettelEditorToken: 0,
+    zettelSearchTimer: null,
+  };
+
+  const researchState = {
+    slug: null,
+    sources: [],
+    editingId: null,
+    filter: 'all',
+    locked: true,
+    version: 0,
+    saving: false,
+    queued: false,
+    savePromise: null,
+    debounceTimer: null,
+    loadToken: 0,
+    nextTempId: -1,
+    linkedZettels: [],
   };
 
   function pad(num) {
@@ -783,7 +875,7 @@
     imageCaptionInput.value = '';
   }
 
-  function insertImageMarkdown(markdown) {
+  function insertParagraphMarkdown(markdown) {
     const value = bodyInput.value;
     const start = typeof bodyInput.selectionStart === 'number' ? bodyInput.selectionStart : value.length;
     const end = typeof bodyInput.selectionEnd === 'number' ? bodyInput.selectionEnd : start;
@@ -800,37 +892,42 @@
     bodyInput.selectionEnd = cursor;
     bodyInput.focus();
     setDirty(true);
+    renderPreviewNow();
+  }
+
+  function insertImageMarkdown(markdown) {
+    insertParagraphMarkdown(markdown);
   }
 
   // --- toolbar Markdown ----------------------------------------------------
 
-  function getBodySelection() {
-    const value = bodyInput.value;
-    const start = typeof bodyInput.selectionStart === 'number' ? bodyInput.selectionStart : value.length;
-    const end = typeof bodyInput.selectionEnd === 'number' ? bodyInput.selectionEnd : start;
+  function getTextSelection(target) {
+    const value = target.value;
+    const start = typeof target.selectionStart === 'number' ? target.selectionStart : value.length;
+    const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : start;
     return { value, start, end, selected: value.slice(start, end) };
   }
 
-  function applyBodyReplacement(start, end, inserted, relSelStart, relSelEnd) {
-    const value = bodyInput.value;
+  function applyTextReplacement(target, start, end, inserted, relSelStart, relSelEnd) {
+    const value = target.value;
     const relStart = typeof relSelStart === 'number' ? relSelStart : inserted.length;
     const relEnd = typeof relSelEnd === 'number' ? relSelEnd : relStart;
-    bodyInput.value = value.slice(0, start) + inserted + value.slice(end);
-    bodyInput.focus();
-    bodyInput.setSelectionRange(start + relStart, start + relEnd);
-    bodyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    target.value = value.slice(0, start) + inserted + value.slice(end);
+    target.focus();
+    target.setSelectionRange(start + relStart, start + relEnd);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  function wrapInline(marker, placeholder) {
-    const { start, end, selected } = getBodySelection();
+  function wrapInline(target, marker, placeholder) {
+    const { start, end, selected } = getTextSelection(target);
     const content = selected || placeholder;
     const inserted = marker + content + marker;
-    applyBodyReplacement(start, end, inserted, marker.length, marker.length + content.length);
+    applyTextReplacement(target, start, end, inserted, marker.length, marker.length + content.length);
   }
 
-  function applyHeading(level) {
+  function applyHeading(target, level) {
     const marker = '#'.repeat(level) + ' ';
-    const { value, start, end } = getBodySelection();
+    const { value, start, end } = getTextSelection(target);
     const hasSelection = end > start;
     const lineStart = value.lastIndexOf('\n', start - 1) + 1;
     let effectiveEnd = end;
@@ -841,7 +938,7 @@
     if (!hasSelection && /^[ \t]*$/.test(block)) {
       const placeholder = 'texto';
       const inserted = marker + placeholder;
-      applyBodyReplacement(lineStart, lineEnd, inserted, marker.length, marker.length + placeholder.length);
+      applyTextReplacement(target, lineStart, lineEnd, inserted, marker.length, marker.length + placeholder.length);
       return;
     }
     const transformed = block
@@ -851,14 +948,14 @@
     if (!hasSelection) {
       const offset = start - lineStart;
       const caret = Math.max(0, Math.min(transformed.length, offset + transformed.length - block.length));
-      applyBodyReplacement(lineStart, lineEnd, transformed, caret, caret);
+      applyTextReplacement(target, lineStart, lineEnd, transformed, caret, caret);
     } else {
-      applyBodyReplacement(lineStart, lineEnd, transformed, 0, transformed.length);
+      applyTextReplacement(target, lineStart, lineEnd, transformed, 0, transformed.length);
     }
   }
 
-  function applyLinePrefix(prefixForIndex, placeholder) {
-    const { value, start, end } = getBodySelection();
+  function applyLinePrefix(target, prefixForIndex, placeholder) {
+    const { value, start, end } = getTextSelection(target);
     const hasSelection = end > start;
     const prefixAt = (index) => (typeof prefixForIndex === 'function' ? prefixForIndex(index) : prefixForIndex);
     const lineStart = value.lastIndexOf('\n', start - 1) + 1;
@@ -869,12 +966,12 @@
       const prefix = prefixAt(0);
       if (/^[ \t]*$/.test(line)) {
         const inserted = prefix + placeholder;
-        applyBodyReplacement(lineStart, lineEnd, inserted, prefix.length, prefix.length + placeholder.length);
+        applyTextReplacement(target, lineStart, lineEnd, inserted, prefix.length, prefix.length + placeholder.length);
         return;
       }
       const inserted = prefix + line;
       const caret = Math.min(inserted.length, start - lineStart + prefix.length);
-      applyBodyReplacement(lineStart, lineEnd, inserted, caret, caret);
+      applyTextReplacement(target, lineStart, lineEnd, inserted, caret, caret);
       return;
     }
     let effectiveEnd = end;
@@ -886,11 +983,11 @@
       .split('\n')
       .map((line, index) => prefixAt(index) + line)
       .join('\n');
-    applyBodyReplacement(lineStart, lineEnd, transformed, 0, transformed.length);
+    applyTextReplacement(target, lineStart, lineEnd, transformed, 0, transformed.length);
   }
 
-  function insertBlock(core, innerStart, innerEnd) {
-    const { value, start, end } = getBodySelection();
+  function insertBlock(target, core, innerStart, innerEnd) {
+    const { value, start, end } = getTextSelection(target);
     let prefix = '';
     let suffix = '';
     if (start > 0) {
@@ -905,74 +1002,1111 @@
     const base = prefix.length;
     const relStart = typeof innerStart === 'number' ? innerStart : core.length;
     const relEnd = typeof innerEnd === 'number' ? innerEnd : relStart;
-    applyBodyReplacement(start, end, inserted, base + relStart, base + relEnd);
+    applyTextReplacement(target, start, end, inserted, base + relStart, base + relEnd);
   }
 
-  function insertCodeBlock() {
-    const { selected } = getBodySelection();
+  function insertCodeBlock(target) {
+    const { selected } = getTextSelection(target);
     const content = selected || 'código';
     const core = '```\n' + content + '\n```';
-    insertBlock(core, 4, 4 + content.length);
+    insertBlock(target, core, 4, 4 + content.length);
   }
 
-  function insertLink() {
-    const { start, end, selected } = getBodySelection();
+  function insertLink(target) {
+    const { start, end, selected } = getTextSelection(target);
     const placeholder = 'texto';
     if (selected) {
       const inserted = `[${selected}](https://)`;
       const urlStart = 1 + selected.length + 2;
-      applyBodyReplacement(start, end, inserted, urlStart, urlStart + 'https://'.length);
+      applyTextReplacement(target, start, end, inserted, urlStart, urlStart + 'https://'.length);
     } else {
       const inserted = `[${placeholder}](https://)`;
-      applyBodyReplacement(start, end, inserted, 1, 1 + placeholder.length);
+      applyTextReplacement(target, start, end, inserted, 1, 1 + placeholder.length);
     }
   }
 
-  function insertSeparator() {
-    insertBlock('---', 3, 3);
+  function insertSeparator(target) {
+    insertBlock(target, '---', 3, 3);
   }
 
-  function applyMarkdownAction(action) {
+  function applyMarkdownAction(target, action) {
     switch (action) {
       case 'h2':
-        applyHeading(2);
+        applyHeading(target, 2);
         break;
       case 'h3':
-        applyHeading(3);
+        applyHeading(target, 3);
         break;
       case 'bold':
-        wrapInline('**', 'texto');
+        wrapInline(target, '**', 'texto');
         break;
       case 'italic':
-        wrapInline('*', 'texto');
+        wrapInline(target, '*', 'texto');
         break;
       case 'strike':
-        wrapInline('~~', 'texto');
+        wrapInline(target, '~~', 'texto');
         break;
       case 'ul':
-        applyLinePrefix('- ', 'texto');
+        applyLinePrefix(target, '- ', 'texto');
         break;
       case 'ol':
-        applyLinePrefix((index) => `${index + 1}. `, 'texto');
+        applyLinePrefix(target, (index) => `${index + 1}. `, 'texto');
         break;
       case 'quote':
-        applyLinePrefix('> ', 'texto');
+        applyLinePrefix(target, '> ', 'texto');
         break;
       case 'code':
-        wrapInline('`', 'código');
+        wrapInline(target, '`', 'código');
         break;
       case 'codeblock':
-        insertCodeBlock();
+        insertCodeBlock(target);
         break;
       case 'link':
-        insertLink();
+        insertLink(target);
         break;
       case 'hr':
-        insertSeparator();
+        insertSeparator(target);
         break;
       default:
         break;
     }
+  }
+
+  // --- investigación: notas y fuentes -------------------------------------
+
+  function selectTab(tab) {
+    const active =
+      tab === 'research' ? 'research' : tab === 'zettel' ? 'zettel' : 'post';
+    state.activeTab = active;
+    const entries = [
+      { key: 'post', panel: panelPost, button: tabBtnPost },
+      { key: 'research', panel: panelResearch, button: tabBtnResearch },
+      { key: 'zettel', panel: panelZettel, button: tabBtnZettel },
+    ];
+    for (const entry of entries) {
+      if (entry.panel) entry.panel.hidden = active !== entry.key;
+      if (entry.button) {
+        const selected = active === entry.key;
+        entry.button.setAttribute('aria-selected', selected ? 'true' : 'false');
+        entry.button.tabIndex = selected ? 0 : -1;
+      }
+    }
+    if (active === 'zettel' && !state.zettelsLoaded) {
+      loadZettels();
+    }
+  }
+
+  function setResearchStatus(text, isError) {
+    if (!notesStatus) return;
+    notesStatus.textContent = text || '';
+    notesStatus.classList.toggle('error', Boolean(isError));
+  }
+
+  function normalizeSource(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const out = {
+      kind: Object.prototype.hasOwnProperty.call(RESEARCH_KINDS, src.kind) ? src.kind : 'web',
+      title: typeof src.title === 'string' ? src.title : '',
+      authors: typeof src.authors === 'string' ? src.authors : '',
+      year: typeof src.year === 'string' ? src.year : '',
+      url: typeof src.url === 'string' ? src.url : '',
+      accessed_on: typeof src.accessed_on === 'string' ? src.accessed_on : '',
+      status: Object.prototype.hasOwnProperty.call(RESEARCH_STATUSES, src.status)
+        ? src.status
+        : 'por_leer',
+      quote: typeof src.quote === 'string' ? src.quote : '',
+      annotation: typeof src.annotation === 'string' ? src.annotation : '',
+    };
+    if (typeof src.id === 'number' && Number.isFinite(src.id)) out.id = src.id;
+    if (typeof src.slug === 'string') out.slug = src.slug;
+    if (typeof src.created_at === 'string') out.created_at = src.created_at;
+    if (typeof src.updated_at === 'string') out.updated_at = src.updated_at;
+    return out;
+  }
+
+  function sourceForPayload(source) {
+    const out = {
+      kind: source.kind || 'web',
+      title: source.title || '',
+      authors: source.authors || '',
+      year: source.year || '',
+      url: source.url || '',
+      accessed_on: source.accessed_on || '',
+      status: source.status || 'por_leer',
+      quote: source.quote || '',
+      annotation: source.annotation || '',
+    };
+    if (typeof source.id === 'number' && Number.isFinite(source.id)) out.id = source.id;
+    return out;
+  }
+
+  function isValidHttpUrl(raw) {
+    const url = String(raw == null ? '' : raw).trim();
+    if (!/^https?:\/\//i.test(url)) return false;
+    if (/[\u0000-\u001f\u007f\s]/.test(url)) return false;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function sourceMarkdown(source) {
+    return `[${source.title}](${String(source.url || '').trim()})`;
+  }
+
+  function updateResearchLock() {
+    const locked = researchState.locked;
+    if (researchLocked) researchLocked.hidden = !locked;
+    if (researchFields) researchFields.disabled = locked;
+    const controls = [
+      notesInput,
+      notesSaveBtn,
+      sourceTitleInput,
+      sourceUrlInput,
+      sourceKindSelect,
+      sourceAuthorsInput,
+      sourceYearInput,
+      sourceStatusSelect,
+      sourceQuoteInput,
+      sourceAnnotationInput,
+      sourceSubmitBtn,
+      sourceCancelBtn,
+    ];
+    for (const control of controls) {
+      if (control) control.disabled = locked;
+    }
+    if (notesToolbar) {
+      for (const button of notesToolbar.querySelectorAll('button')) {
+        button.disabled = locked;
+      }
+    }
+  }
+
+  function resetSourceForm() {
+    researchState.editingId = null;
+    if (sourceForm) sourceForm.reset();
+    if (sourceKindSelect) sourceKindSelect.value = 'web';
+    if (sourceStatusSelect) sourceStatusSelect.value = 'por_leer';
+    if (sourceError) {
+      sourceError.hidden = true;
+      sourceError.textContent = '';
+    }
+    if (sourceSubmitBtn) sourceSubmitBtn.textContent = 'Agregar fuente';
+    if (sourceCancelBtn) sourceCancelBtn.hidden = true;
+  }
+
+  function makeButton(label, className, disabled) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = label;
+    button.disabled = Boolean(disabled);
+    return button;
+  }
+
+  function renderSourceFilters() {
+    if (!sourcesFilters) return;
+    sourcesFilters.textContent = '';
+    const total = researchState.sources.length;
+    const counts = { por_leer: 0, leyendo: 0, usado: 0, descartado: 0 };
+    for (const source of researchState.sources) {
+      if (Object.prototype.hasOwnProperty.call(counts, source.status)) {
+        counts[source.status] += 1;
+      }
+    }
+    const entries = [{ key: 'all', label: 'Todas', count: total }].concat(
+      RESEARCH_STATUS_ORDER.map((key) => ({
+        key,
+        label: RESEARCH_STATUSES[key],
+        count: counts[key],
+      }))
+    );
+    for (const entry of entries) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'filter-chip';
+      button.dataset.filter = entry.key;
+      button.setAttribute('aria-pressed', researchState.filter === entry.key ? 'true' : 'false');
+      button.setAttribute('aria-label', `${entry.label}: ${entry.count}`);
+      button.disabled = researchState.locked;
+      const label = document.createElement('span');
+      label.textContent = entry.label;
+      const count = document.createElement('span');
+      count.className = 'filter-count';
+      count.textContent = String(entry.count);
+      button.appendChild(label);
+      button.appendChild(document.createTextNode(' '));
+      button.appendChild(count);
+      button.addEventListener('click', () => {
+        if (researchState.locked) return;
+        researchState.filter = entry.key;
+        renderSources();
+      });
+      sourcesFilters.appendChild(button);
+    }
+  }
+
+  function renderSources() {
+    if (!sourcesList) return;
+    if (sourcesCount) sourcesCount.textContent = String(researchState.sources.length);
+    renderSourceFilters();
+    sourcesList.textContent = '';
+    const visible = researchState.sources
+      .slice()
+      .reverse()
+      .filter((source) => researchState.filter === 'all' || source.status === researchState.filter);
+    if (!visible.length) {
+      const empty = document.createElement('li');
+      empty.className = 'sources-empty';
+      empty.textContent =
+        researchState.sources.length === 0
+          ? 'Todavía no hay fuentes. Agrega la primera arriba.'
+          : 'No hay fuentes en este estado.';
+      sourcesList.appendChild(empty);
+      return;
+    }
+    const locked = researchState.locked;
+    for (const source of visible) {
+      const card = document.createElement('li');
+      card.className = 'source-card';
+      card.dataset.sourceId = String(source.id != null ? source.id : '');
+
+      const heading = document.createElement('h3');
+      heading.className = 'source-title';
+      const titleText = source.title || 'Sin título';
+      if (isValidHttpUrl(source.url)) {
+        const link = document.createElement('a');
+        link.href = source.url.trim();
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = titleText;
+        heading.appendChild(link);
+      } else {
+        const span = document.createElement('span');
+        span.textContent = titleText;
+        heading.appendChild(span);
+      }
+      card.appendChild(heading);
+
+      const meta = document.createElement('div');
+      meta.className = 'source-meta';
+      const kindSpan = document.createElement('span');
+      kindSpan.className = 'source-kind';
+      kindSpan.textContent = RESEARCH_KINDS[source.kind] || RESEARCH_KINDS.otro;
+      meta.appendChild(kindSpan);
+      if (source.authors) {
+        const authorsSpan = document.createElement('span');
+        authorsSpan.className = 'source-authors';
+        authorsSpan.textContent = source.authors;
+        meta.appendChild(authorsSpan);
+      }
+      if (source.year) {
+        const yearSpan = document.createElement('span');
+        yearSpan.className = 'source-year';
+        yearSpan.textContent = source.year;
+        meta.appendChild(yearSpan);
+      }
+      const statusKey = Object.prototype.hasOwnProperty.call(RESEARCH_STATUSES, source.status)
+        ? source.status
+        : 'por_leer';
+      const statusBadge = document.createElement('span');
+      statusBadge.className = `status-badge status-${statusKey}`;
+      statusBadge.textContent = RESEARCH_STATUSES[statusKey];
+      meta.appendChild(statusBadge);
+      card.appendChild(meta);
+
+      if (source.quote) {
+        const quote = document.createElement('blockquote');
+        quote.className = 'source-quote';
+        quote.textContent = source.quote;
+        card.appendChild(quote);
+      }
+      if (source.annotation) {
+        const annotation = document.createElement('p');
+        annotation.className = 'source-annotation';
+        annotation.textContent = source.annotation;
+        card.appendChild(annotation);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'source-actions';
+      const hasUrl = Boolean(String(source.url || '').trim());
+      const editSourceBtn = makeButton('Editar', 'btn btn-ghost btn-small', locked);
+      editSourceBtn.addEventListener('click', () => {
+        if (researchState.locked) return;
+        startEditingSource(source.id);
+      });
+      const copySourceBtn = makeButton('Copiar enlace', 'btn btn-ghost btn-small', locked || !hasUrl);
+      copySourceBtn.addEventListener('click', () => {
+        if (copySourceBtn.disabled) return;
+        copySourceLink(source);
+      });
+      const insertSourceBtn = makeButton(
+        'Insertar en artículo',
+        'btn btn-ghost btn-small',
+        locked || !hasUrl
+      );
+      insertSourceBtn.addEventListener('click', () => {
+        if (insertSourceBtn.disabled) return;
+        insertSourceIntoPost(source);
+      });
+      const removeSourceBtn = makeButton(
+        'Eliminar',
+        'btn btn-ghost btn-small source-delete',
+        locked
+      );
+      removeSourceBtn.addEventListener('click', () => {
+        if (researchState.locked) return;
+        deleteSource(source.id);
+      });
+      actions.appendChild(editSourceBtn);
+      actions.appendChild(copySourceBtn);
+      actions.appendChild(insertSourceBtn);
+      actions.appendChild(removeSourceBtn);
+      card.appendChild(actions);
+      sourcesList.appendChild(card);
+    }
+  }
+
+  async function copySourceLink(source) {
+    const text = sourceMarkdown(source);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch (err) {
+        // intenta el método clásico
+      }
+    }
+    const helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.className = 'clipboard-helper';
+    document.body.appendChild(helper);
+    helper.select();
+    try {
+      document.execCommand('copy');
+    } catch (err) {
+      // sin portapapeles disponible
+    }
+    document.body.removeChild(helper);
+  }
+
+  function insertSourceIntoPost(source) {
+    const url = String(source.url || '').trim();
+    if (!url) return;
+    const markdown = sourceMarkdown(source);
+    selectTab('post');
+    insertParagraphMarkdown(markdown);
+  }
+
+  function startEditingSource(id) {
+    const source = researchState.sources.find((item) => item.id === id);
+    if (!source) return;
+    researchState.editingId = id;
+    sourceTitleInput.value = source.title || '';
+    sourceUrlInput.value = source.url || '';
+    sourceKindSelect.value = Object.prototype.hasOwnProperty.call(RESEARCH_KINDS, source.kind)
+      ? source.kind
+      : 'web';
+    sourceAuthorsInput.value = source.authors || '';
+    sourceYearInput.value = source.year || '';
+    sourceStatusSelect.value = Object.prototype.hasOwnProperty.call(RESEARCH_STATUSES, source.status)
+      ? source.status
+      : 'por_leer';
+    sourceQuoteInput.value = source.quote || '';
+    sourceAnnotationInput.value = source.annotation || '';
+    if (sourceError) {
+      sourceError.hidden = true;
+      sourceError.textContent = '';
+    }
+    if (sourceSubmitBtn) sourceSubmitBtn.textContent = 'Guardar fuente';
+    if (sourceCancelBtn) sourceCancelBtn.hidden = false;
+    sourceTitleInput.focus();
+  }
+
+  function deleteSource(id) {
+    const index = researchState.sources.findIndex((item) => item.id === id);
+    if (index === -1) return;
+    researchState.sources.splice(index, 1);
+    if (researchState.editingId === id) {
+      resetSourceForm();
+    }
+    renderSources();
+    markResearchEdited(true);
+  }
+
+  function clearResearchDebounce() {
+    if (researchState.debounceTimer) {
+      window.clearTimeout(researchState.debounceTimer);
+      researchState.debounceTimer = null;
+    }
+  }
+
+  function markResearchEdited(immediate) {
+    if (researchState.locked || !state.currentSlug) return;
+    researchState.version += 1;
+    state.researchDirty = true;
+    clearResearchDebounce();
+    setResearchStatus('Guardando…', false);
+    if (immediate) {
+      startResearchSaveLoop();
+    } else {
+      researchState.debounceTimer = window.setTimeout(() => {
+        researchState.debounceTimer = null;
+        startResearchSaveLoop();
+      }, RESEARCH_SAVE_DEBOUNCE_MS);
+    }
+  }
+
+  function applySavedResearch(saved, payload) {
+    if (!saved || typeof saved !== 'object') return;
+    const savedSources = Array.isArray(saved.sources) ? saved.sources.map(normalizeSource) : [];
+    const currentPayload = researchState.sources.map(sourceForPayload);
+    const unchanged = JSON.stringify(currentPayload) === JSON.stringify(payload.sources);
+    if (unchanged) {
+      const oldPositiveIds = new Set(
+        researchState.sources
+          .map((source) => source.id)
+          .filter((id) => typeof id === 'number' && id > 0)
+      );
+      const oldTempIds = researchState.sources
+        .filter((source) => !(typeof source.id === 'number' && source.id > 0))
+        .map((source) => source.id);
+      const savedNewIds = savedSources
+        .filter((source) => !oldPositiveIds.has(source.id))
+        .map((source) => source.id);
+      const idMap = new Map();
+      for (let i = 0; i < oldTempIds.length && i < savedNewIds.length; i++) {
+        if (typeof oldTempIds[i] === 'number') {
+          idMap.set(oldTempIds[i], savedNewIds[i]);
+        }
+      }
+      if (researchState.editingId !== null && idMap.has(researchState.editingId)) {
+        researchState.editingId = idMap.get(researchState.editingId);
+      }
+      researchState.sources = savedSources;
+      return;
+    }
+    const payloadPositiveIds = new Set(
+      payload.sources
+        .map((source) => source.id)
+        .filter((id) => typeof id === 'number' && id > 0)
+    );
+    const payloadTempIds = payload.sources
+      .filter((source) => !(typeof source.id === 'number' && source.id > 0))
+      .map((source) => source.id);
+    const savedNewIds = savedSources
+      .filter((source) => !payloadPositiveIds.has(source.id))
+      .map((source) => source.id);
+    const idMap = new Map();
+    for (let i = 0; i < payloadTempIds.length && i < savedNewIds.length; i++) {
+      if (typeof payloadTempIds[i] === 'number') {
+        idMap.set(payloadTempIds[i], savedNewIds[i]);
+      }
+    }
+    const savedById = new Map(savedSources.map((source) => [source.id, source]));
+    researchState.sources = researchState.sources.map((source) => {
+      if (typeof source.id === 'number' && source.id > 0) return source;
+      if (idMap.has(source.id)) {
+        const newId = idMap.get(source.id);
+        const next = Object.assign({}, source, { id: newId });
+        const serverCopy = savedById.get(newId);
+        if (serverCopy) {
+          if (!next.created_at && serverCopy.created_at) next.created_at = serverCopy.created_at;
+          if (!next.updated_at && serverCopy.updated_at) next.updated_at = serverCopy.updated_at;
+          if (next.slug === undefined && serverCopy.slug) next.slug = serverCopy.slug;
+        }
+        return next;
+      }
+      return source;
+    });
+    if (researchState.editingId !== null && idMap.has(researchState.editingId)) {
+      researchState.editingId = idMap.get(researchState.editingId);
+    }
+  }
+
+  function updatePostResearchSummary(slug, saved) {
+    if (!saved || typeof saved !== 'object') return;
+    const post = state.posts.find((item) => item.slug === slug);
+    if (!post) return;
+    post.has_notes = typeof saved.notes === 'string' && saved.notes !== '';
+    post.sources_count = Array.isArray(saved.sources) ? saved.sources.length : 0;
+    renderPostList();
+  }
+
+  function startResearchSaveLoop() {
+    if (!state.currentSlug || researchState.locked) {
+      return Promise.resolve({ ok: false, error: 'sin post guardado' });
+    }
+    if (researchState.saving) {
+      researchState.queued = true;
+      return researchState.savePromise;
+    }
+    researchState.saving = true;
+    const loop = (async () => {
+      let result = { ok: true };
+      try {
+        while (true) {
+          researchState.queued = false;
+          const slug = state.currentSlug;
+          if (!slug || researchState.locked) {
+            result = { ok: false, error: 'sin post guardado' };
+            break;
+          }
+          const version = researchState.version;
+          const payload = {
+            slug,
+            notes: notesInput.value,
+            sources: researchState.sources.map(sourceForPayload),
+          };
+          setResearchStatus('Guardando…', false);
+          let response;
+          try {
+            response = await apiJson('/api/research', { method: 'PUT', body: payload });
+          } catch (err) {
+            if (err && err.message === 'no autorizado') {
+              result = { ok: false, error: 'no autorizado' };
+              break;
+            }
+            const msg = 'Error de red al guardar la investigación.';
+            setResearchStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          if (state.currentSlug !== slug) {
+            result = { ok: false, error: 'post cambiado' };
+            break;
+          }
+          if (!response.ok) {
+            const msg =
+              (response.data && response.data.error) ||
+              'No se pudo guardar la investigación.';
+            setResearchStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          applySavedResearch(response.data, payload);
+          updatePostResearchSummary(slug, response.data);
+          const previousLinked = zettelRefsKey(researchState.linkedZettels);
+          researchState.linkedZettels = normalizeZettelRefs(
+            response.data && response.data.linked_zettels
+          );
+          renderLinkedZettels();
+          if (zettelRefsKey(researchState.linkedZettels) !== previousLinked && state.zettelsLoaded) {
+            loadZettels();
+          }
+          renderSources();
+          if (researchState.version === version) {
+            state.researchDirty = false;
+            setResearchStatus(`Guardado · ${timeNow()}`, false);
+          } else {
+            researchState.queued = true;
+            setResearchStatus('Guardando…', false);
+          }
+          if (!researchState.queued) {
+            result = { ok: true };
+            break;
+          }
+        }
+      } finally {
+        researchState.saving = false;
+        researchState.savePromise = null;
+        researchState.queued = false;
+      }
+      return result;
+    })();
+    researchState.savePromise = loop;
+    return loop;
+  }
+
+  function saveNotesNow() {
+    if (researchState.locked || !state.currentSlug) return;
+    clearResearchDebounce();
+    startResearchSaveLoop();
+  }
+
+  async function flushResearchSave() {
+    if (!state.currentSlug || researchState.locked) return { ok: true };
+    const hasPending =
+      state.researchDirty ||
+      researchState.saving ||
+      researchState.queued ||
+      Boolean(researchState.debounceTimer);
+    if (!hasPending) return { ok: true };
+    clearResearchDebounce();
+    return startResearchSaveLoop();
+  }
+
+  async function flushResearchBeforeLeave() {
+    if (!state.currentSlug || researchState.locked) return true;
+    const hasPending =
+      state.researchDirty ||
+      researchState.saving ||
+      researchState.queued ||
+      Boolean(researchState.debounceTimer);
+    if (!hasPending) return true;
+    const result = await flushResearchSave();
+    if (result && result.ok) return true;
+    return window.confirm('No se pudo guardar la investigación. ¿Continuar de todos modos?');
+  }
+
+  async function loadResearch(slug) {
+    clearResearchDebounce();
+    researchState.version += 1;
+    researchState.loadToken += 1;
+    const token = researchState.loadToken;
+    state.researchDirty = false;
+    resetSourceForm();
+    researchState.filter = 'all';
+    setResearchStatus('', false);
+    if (!slug) {
+      researchState.locked = true;
+      researchState.slug = null;
+      researchState.sources = [];
+      researchState.linkedZettels = [];
+      notesInput.value = '';
+      updateResearchLock();
+      renderSources();
+      renderLinkedZettels();
+      return;
+    }
+    researchState.locked = false;
+    researchState.slug = slug;
+    notesInput.value = '';
+    researchState.sources = [];
+    researchState.linkedZettels = [];
+    updateResearchLock();
+    renderSources();
+    renderLinkedZettels();
+    let result;
+    try {
+      result = await apiJson(`/api/research?slug=${encodeURIComponent(slug)}`);
+    } catch (err) {
+      if (err && err.message === 'no autorizado') return;
+      if (token !== researchState.loadToken) return;
+      setResearchStatus('Error: error de red al cargar la investigación.', true);
+      return;
+    }
+    if (token !== researchState.loadToken || state.currentSlug !== slug) return;
+    if (!result.ok) {
+      const msg = (result.data && result.data.error) || 'No se pudo cargar la investigación.';
+      setResearchStatus(`Error: ${msg}`, true);
+      return;
+    }
+    const doc = result.data && typeof result.data === 'object' ? result.data : {};
+    notesInput.value = typeof doc.notes === 'string' ? doc.notes : '';
+    researchState.sources = Array.isArray(doc.sources) ? doc.sources.map(normalizeSource) : [];
+    researchState.linkedZettels = normalizeZettelRefs(doc.linked_zettels);
+    researchState.version += 1;
+    state.researchDirty = false;
+    renderSources();
+    renderLinkedZettels();
+  }
+
+  // --- zettelkasten: notas enlazadas --------------------------------------
+
+  function normalizeZettelRefs(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      if (typeof item.id !== 'number' || !Number.isFinite(item.id)) continue;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const title =
+        typeof item.title === 'string' && item.title ? item.title : `Nota ${item.id}`;
+      out.push({ id: item.id, title });
+    }
+    return out;
+  }
+
+  function zettelRefsKey(items) {
+    return (items || []).map((item) => `${item.id}:${item.title}`).join('|');
+  }
+
+  function renderZettelChips(container, items, options) {
+    if (!container) return;
+    const chipsHost = container.querySelector('.zettel-chips') || container;
+    chipsHost.textContent = '';
+    const list = Array.isArray(items) ? items : [];
+    container.hidden = list.length === 0;
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'zettel-chip';
+      chip.textContent =
+        typeof item.title === 'string' && item.title ? item.title : 'Sin título';
+      if (options && typeof options.titleAttr === 'function') {
+        const attr = options.titleAttr(item);
+        if (attr) chip.title = attr;
+      }
+      if (options && typeof options.onClick === 'function') {
+        chip.addEventListener('click', () => {
+          options.onClick(item);
+        });
+      }
+      chipsHost.appendChild(chip);
+    }
+  }
+
+  function renderLinkedZettels() {
+    if (!rLinkedZettels) return;
+    renderZettelChips(rLinkedZettels, researchState.linkedZettels, {
+      titleAttr: (item) => item.title,
+      onClick: async (item) => {
+        const opened = await openZettel(item.id);
+        if (opened) selectTab('zettel');
+      },
+    });
+  }
+
+  function setZettelStatus(text, isError) {
+    if (!zStatus) return;
+    zStatus.textContent = text || '';
+    zStatus.classList.toggle('error', Boolean(isError));
+  }
+
+  function showZettelEditor(visible) {
+    if (zEmpty) zEmpty.hidden = Boolean(visible);
+    if (zettelForm) zettelForm.hidden = !visible;
+  }
+
+  function updateZettelDeleteButton() {
+    if (!zDeleteBtn) return;
+    zDeleteBtn.hidden = state.zettelId == null;
+  }
+
+  function renderZettelRelations(detail) {
+    const note = detail && typeof detail === 'object' ? detail : null;
+    const links = note && Array.isArray(note.links) ? note.links : [];
+    const backlinks = note && Array.isArray(note.backlinks) ? note.backlinks : [];
+    const posts = note && Array.isArray(note.posts) ? note.posts : [];
+    renderZettelChips(zLinksBlock, links, {
+      titleAttr: (item) => item.title,
+      onClick: async (item) => {
+        await openZettel(item.id);
+      },
+    });
+    renderZettelChips(zBacklinksBlock, backlinks, {
+      titleAttr: (item) => item.title,
+      onClick: async (item) => {
+        await openZettel(item.id);
+      },
+    });
+    renderZettelChips(zPostsBlock, posts, {
+      titleAttr: (item) => item.slug || '',
+      onClick: async (item) => {
+        await openPostFromZettel(item);
+      },
+    });
+  }
+
+  function renderZettelList() {
+    if (!zList) return;
+    zList.textContent = '';
+    if (!state.zettels.length) {
+      const empty = document.createElement('li');
+      empty.className = 'zettel-list-empty';
+      empty.textContent = state.zettelSearch.trim()
+        ? 'Sin resultados.'
+        : 'No hay notas todavía.';
+      zList.appendChild(empty);
+      return;
+    }
+    for (const note of state.zettels) {
+      if (!note || typeof note !== 'object') continue;
+      const noteId = typeof note.id === 'number' ? note.id : Number(note.id);
+      if (!Number.isFinite(noteId)) continue;
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'zettel-card';
+      if (noteId === state.zettelId) {
+        button.classList.add('selected');
+        button.setAttribute('aria-current', 'true');
+      }
+      const title = document.createElement('span');
+      title.className = 'zettel-card-title';
+      title.textContent =
+        typeof note.title === 'string' && note.title ? note.title : 'Sin título';
+      button.appendChild(title);
+      if (typeof note.snippet === 'string' && note.snippet) {
+        const snippet = document.createElement('span');
+        snippet.className = 'zettel-card-snippet';
+        snippet.textContent = note.snippet;
+        button.appendChild(snippet);
+      }
+      const metaParts = [];
+      const linksCount = Number(note.links_count) || 0;
+      const backlinksCount = Number(note.backlinks_count) || 0;
+      const postsCount = Number(note.posts_count) || 0;
+      if (linksCount > 0) metaParts.push(`${linksCount} enlaces`);
+      if (backlinksCount > 0) metaParts.push(`${backlinksCount} backlinks`);
+      if (postsCount > 0) metaParts.push(`${postsCount} posts`);
+      if (metaParts.length) {
+        const meta = document.createElement('span');
+        meta.className = 'zettel-card-meta';
+        meta.textContent = metaParts.join(' · ');
+        button.appendChild(meta);
+      }
+      button.addEventListener('click', async () => {
+        await openZettel(noteId);
+      });
+      li.appendChild(button);
+      zList.appendChild(li);
+    }
+  }
+
+  async function loadZettels() {
+    const token = ++state.zettelLoadToken;
+    const query = state.zettelSearch.trim();
+    const path = query
+      ? `/api/zettels?q=${encodeURIComponent(query)}`
+      : '/api/zettels';
+    let result;
+    try {
+      result = await apiJson(path);
+    } catch (err) {
+      if (err && err.message === 'no autorizado') return;
+      return;
+    }
+    if (token !== state.zettelLoadToken) return;
+    if (!result.ok) return;
+    const data = result.data && typeof result.data === 'object' ? result.data : {};
+    state.zettels = Array.isArray(data.zettels) ? data.zettels : [];
+    state.zettelsLoaded = true;
+    renderZettelList();
+  }
+
+  function clearZettelDebounce() {
+    if (state.zettelDebounceTimer) {
+      window.clearTimeout(state.zettelDebounceTimer);
+      state.zettelDebounceTimer = null;
+    }
+  }
+
+  function markZettelEdited(immediate) {
+    state.zettelDirty = true;
+    state.zettelVersion += 1;
+    clearZettelDebounce();
+    setZettelStatus('Guardando…', false);
+    if (immediate) {
+      startZettelSaveLoop();
+    } else {
+      state.zettelDebounceTimer = window.setTimeout(() => {
+        state.zettelDebounceTimer = null;
+        startZettelSaveLoop();
+      }, ZETTEL_SAVE_DEBOUNCE_MS);
+    }
+  }
+
+  function startZettelSaveLoop() {
+    if (state.zettelSaving) {
+      state.zettelQueued = true;
+      return state.zettelSavePromise || Promise.resolve({ ok: false, error: 'guardando' });
+    }
+    state.zettelSaving = true;
+    const loop = (async () => {
+      let result = { ok: true };
+      try {
+        while (true) {
+          state.zettelQueued = false;
+          const session = state.zettelEditorToken;
+          const title = zTitleInput.value.trim();
+          if (!title) {
+            const msg = 'El título es obligatorio.';
+            setZettelStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          const payload = {
+            id: state.zettelId,
+            title: zTitleInput.value,
+            body: zBodyInput.value,
+          };
+          const version = state.zettelVersion;
+          setZettelStatus('Guardando…', false);
+          let response;
+          try {
+            response = await apiJson('/api/zettel', { method: 'PUT', body: payload });
+          } catch (err) {
+            if (err && err.message === 'no autorizado') {
+              result = { ok: false, error: 'no autorizado' };
+              break;
+            }
+            const msg = 'Error de red al guardar la nota.';
+            setZettelStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          if (session !== state.zettelEditorToken) {
+            result = { ok: false, error: 'nota cambiada' };
+            break;
+          }
+          if (!response.ok) {
+            const msg =
+              (response.data && response.data.error) || 'No se pudo guardar la nota.';
+            setZettelStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          const saved =
+            response.data && typeof response.data === 'object' ? response.data : null;
+          if (!saved) {
+            const msg = 'No se pudo guardar la nota.';
+            setZettelStatus(`Error: ${msg}`, true);
+            result = { ok: false, error: msg };
+            break;
+          }
+          if (typeof saved.id === 'number' && Number.isFinite(saved.id)) {
+            state.zettelId = saved.id;
+          }
+          state.zettelData = saved;
+          updateZettelDeleteButton();
+          if (state.zettelVersion === version) {
+            if (typeof saved.title === 'string' && saved.title !== payload.title) {
+              zTitleInput.value = saved.title;
+            }
+            state.zettelDirty = false;
+            setZettelStatus(`Guardado · ${timeNow()}`, false);
+          } else {
+            state.zettelQueued = true;
+            setZettelStatus('Guardando…', false);
+          }
+          renderZettelRelations(saved);
+          loadZettels();
+          if (!state.zettelQueued) {
+            result = { ok: true };
+            break;
+          }
+        }
+      } finally {
+        state.zettelSaving = false;
+        state.zettelSavePromise = null;
+        state.zettelQueued = false;
+      }
+      return result;
+    })();
+    state.zettelSavePromise = loop;
+    return loop;
+  }
+
+  function saveZettelNow() {
+    clearZettelDebounce();
+    startZettelSaveLoop();
+  }
+
+  async function flushZettelSave() {
+    const hasPending =
+      state.zettelDirty ||
+      state.zettelSaving ||
+      state.zettelQueued ||
+      Boolean(state.zettelDebounceTimer);
+    if (!hasPending) return { ok: true };
+    clearZettelDebounce();
+    return startZettelSaveLoop();
+  }
+
+  async function flushZettelBeforeLeave() {
+    const hasPending =
+      state.zettelDirty ||
+      state.zettelSaving ||
+      state.zettelQueued ||
+      Boolean(state.zettelDebounceTimer);
+    if (!hasPending) return true;
+    const result = await flushZettelSave();
+    if (result && result.ok) return true;
+    return window.confirm('No se pudo guardar la nota. ¿Continuar de todos modos?');
+  }
+
+  function clearZettelEditor() {
+    state.zettelEditorToken += 1;
+    clearZettelDebounce();
+    state.zettelId = null;
+    state.zettelData = null;
+    state.zettelDirty = false;
+    state.zettelVersion += 1;
+    zTitleInput.value = '';
+    zBodyInput.value = '';
+    setZettelStatus('', false);
+    updateZettelDeleteButton();
+    renderZettelRelations(null);
+    showZettelEditor(false);
+    renderZettelList();
+  }
+
+  async function newZettel() {
+    if (!(await flushZettelBeforeLeave())) return false;
+    state.zettelEditorToken += 1;
+    clearZettelDebounce();
+    state.zettelId = null;
+    state.zettelData = null;
+    state.zettelDirty = false;
+    state.zettelVersion += 1;
+    zTitleInput.value = '';
+    zBodyInput.value = '';
+    setZettelStatus('', false);
+    updateZettelDeleteButton();
+    renderZettelRelations(null);
+    showZettelEditor(true);
+    renderZettelList();
+    zTitleInput.focus();
+    return true;
+  }
+
+  async function openZettel(zettelId) {
+    if (!(await flushZettelBeforeLeave())) return false;
+    state.zettelEditorToken += 1;
+    const token = state.zettelEditorToken;
+    clearZettelDebounce();
+    let result;
+    try {
+      result = await apiJson(`/api/zettel?id=${encodeURIComponent(zettelId)}`);
+    } catch (err) {
+      if (err && err.message === 'no autorizado') return false;
+      setZettelStatus('Error: error de red al cargar la nota.', true);
+      return false;
+    }
+    if (token !== state.zettelEditorToken) return false;
+    if (!result.ok) {
+      const msg = (result.data && result.data.error) || 'No se pudo cargar la nota.';
+      setZettelStatus(`Error: ${msg}`, true);
+      return false;
+    }
+    const note = result.data && typeof result.data === 'object' ? result.data : {};
+    state.zettelId =
+      typeof note.id === 'number' && Number.isFinite(note.id) ? note.id : zettelId;
+    state.zettelData = note;
+    state.zettelDirty = false;
+    state.zettelVersion += 1;
+    zTitleInput.value = typeof note.title === 'string' ? note.title : '';
+    zBodyInput.value = typeof note.body === 'string' ? note.body : '';
+    setZettelStatus('', false);
+    updateZettelDeleteButton();
+    renderZettelRelations(note);
+    showZettelEditor(true);
+    renderZettelList();
+    return true;
+  }
+
+  async function openPostFromZettel(post) {
+    if (!post || typeof post.slug !== 'string' || !post.slug) return;
+    if (post.slug === state.currentSlug) {
+      selectTab('post');
+      return;
+    }
+    if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) {
+      return;
+    }
+    if (!(await flushResearchBeforeLeave())) return;
+    if (!(await flushZettelBeforeLeave())) return;
+    const loaded = await loadPost(post.slug);
+    if (loaded) selectTab('post');
   }
 
   // --- frontmatter ---------------------------------------------------------
@@ -1152,13 +2286,28 @@
       sourceChip.className = 'chip';
       sourceChip.textContent = 'bd';
       meta.appendChild(sourceChip);
+
+      if (post.has_notes) {
+        const notesChip = document.createElement('span');
+        notesChip.className = 'chip chip-notes';
+        notesChip.textContent = 'con notas';
+        meta.appendChild(notesChip);
+      }
+      const sourcesTotal = Number(post.sources_count) || 0;
+      if (sourcesTotal > 0) {
+        const sourcesChip = document.createElement('span');
+        sourcesChip.className = 'chip chip-sources';
+        sourcesChip.textContent = sourcesTotal === 1 ? '1 fuente' : `${sourcesTotal} fuentes`;
+        meta.appendChild(sourcesChip);
+      }
       button.appendChild(meta);
 
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
         if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) {
           return;
         }
-        loadPost(post.slug);
+        if (!(await flushResearchBeforeLeave())) return;
+        await loadPost(post.slug);
       });
 
       li.appendChild(button);
@@ -1180,7 +2329,7 @@
     const result = await apiJson(`/api/post?slug=${encodeURIComponent(slug)}`);
     if (!result.ok) {
       window.alert((result.data && result.data.error) || 'No se pudo cargar el post.');
-      return;
+      return false;
     }
     const parsed = parseRaw(result.data.raw || '');
     state.currentSlug = slug;
@@ -1205,11 +2354,16 @@
     renderPostList();
     setDirty(false);
     renderPreviewNow();
+    await loadResearch(slug);
+    return true;
   }
 
-  function newPost() {
+  async function newPost() {
     if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) {
-      return;
+      return false;
+    }
+    if (!(await flushResearchBeforeLeave())) {
+      return false;
     }
     state.currentSlug = null;
     state.extraLines = [];
@@ -1232,7 +2386,10 @@
     renderPostList();
     setDirty(false);
     renderPreviewNow();
+    selectTab('post');
+    await loadResearch(null);
     titleInput.focus();
+    return true;
   }
 
   // --- estado / polling ----------------------------------------------------
@@ -1434,12 +2591,15 @@
     if (state.posts.length) {
       await loadPost(state.posts[0].slug);
     } else {
-      newPost();
+      await newPost();
     }
   }
 
   logoutBtn.addEventListener('click', async () => {
-    if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Salir de todos modos?')) {
+    if (
+      (state.dirty || state.researchDirty || state.zettelDirty) &&
+      !window.confirm('Hay cambios sin guardar. ¿Salir de todos modos?')
+    ) {
       return;
     }
     setDirty(false);
@@ -1497,6 +2657,7 @@
 
     const raw = buildRaw();
     const previousBuild = state.lastStatus ? state.lastStatus.build : null;
+    const previousSlug = state.currentSlug;
     state.saving = true;
     saveBtn.disabled = true;
     setMessage('Guardando…');
@@ -1511,10 +2672,25 @@
         return;
       }
       setDirty(false);
-      state.currentSlug = result.data.slug || slug;
+      const savedSlug = result.data.slug || slug;
+      if (previousSlug && previousSlug !== savedSlug) {
+        await flushResearchSave();
+        try {
+          await apiJson('/api/research/move', {
+            method: 'POST',
+            body: { from: previousSlug, to: savedSlug },
+          });
+        } catch (err) {
+          if (err && err.message === 'no autorizado') throw err;
+        }
+      }
+      state.currentSlug = savedSlug;
       state.slugTouched = true;
       refreshCoverPreview();
       updateDeleteButton();
+      if (previousSlug !== savedSlug) {
+        await loadResearch(savedSlug);
+      }
       setMessage('Publicando…', false, true);
       showBuildingStatus();
       await loadUploads();
@@ -1572,7 +2748,7 @@
         return;
       }
       setDirty(false);
-      newPost();
+      await newPost();
       setMessage('Publicando…', false, true);
       showBuildingStatus();
       await refreshAfterChange(previousBuild);
@@ -1626,33 +2802,231 @@
     field.addEventListener('change', schedulePreview);
   }
 
-  if (mdToolbar) {
-    mdToolbar.addEventListener('mousedown', (event) => {
-      const target = event.target;
-      if (target && typeof target.closest === 'function' && target.closest('button')) {
+  function wireMarkdownToolbar(toolbar, target) {
+    if (!toolbar) return;
+    toolbar.addEventListener('mousedown', (event) => {
+      const el = event.target;
+      if (el && typeof el.closest === 'function' && el.closest('button')) {
         event.preventDefault();
       }
     });
-    mdToolbar.addEventListener('click', (event) => {
-      const target = event.target;
-      const button = target && typeof target.closest === 'function' ? target.closest('button[data-md-action]') : null;
-      if (!button || !mdToolbar.contains(button)) return;
+    toolbar.addEventListener('click', (event) => {
+      const el = event.target;
+      const button =
+        el && typeof el.closest === 'function' ? el.closest('button[data-md-action]') : null;
+      if (!button || !toolbar.contains(button)) return;
       event.preventDefault();
-      applyMarkdownAction(button.getAttribute('data-md-action'));
+      applyMarkdownAction(target, button.getAttribute('data-md-action'));
     });
   }
+
+  wireMarkdownToolbar(mdToolbar, bodyInput);
+  wireMarkdownToolbar(notesToolbar, notesInput);
+  wireMarkdownToolbar(zToolbar, zBodyInput);
 
   bodyInput.addEventListener('keydown', (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
     if (key === 'b') {
       event.preventDefault();
-      applyMarkdownAction('bold');
+      applyMarkdownAction(bodyInput, 'bold');
     } else if (key === 'i') {
       event.preventDefault();
-      applyMarkdownAction('italic');
+      applyMarkdownAction(bodyInput, 'italic');
     }
   });
+
+  if (notesInput) {
+    notesInput.addEventListener('input', () => {
+      markResearchEdited(false);
+    });
+    notesInput.addEventListener('keydown', (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'b') {
+        event.preventDefault();
+        applyMarkdownAction(notesInput, 'bold');
+      } else if (key === 'i') {
+        event.preventDefault();
+        applyMarkdownAction(notesInput, 'italic');
+      }
+    });
+  }
+
+  if (notesSaveBtn) {
+    notesSaveBtn.addEventListener('click', () => {
+      saveNotesNow();
+    });
+  }
+
+  if (zTitleInput) {
+    zTitleInput.addEventListener('input', () => markZettelEdited(false));
+  }
+
+  if (zBodyInput) {
+    zBodyInput.addEventListener('input', () => markZettelEdited(false));
+    zBodyInput.addEventListener('keydown', (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'b') {
+        event.preventDefault();
+        applyMarkdownAction(zBodyInput, 'bold');
+      } else if (key === 'i') {
+        event.preventDefault();
+        applyMarkdownAction(zBodyInput, 'italic');
+      }
+    });
+  }
+
+  if (zSaveBtn) {
+    zSaveBtn.addEventListener('click', () => {
+      saveZettelNow();
+    });
+  }
+
+  if (zettelForm) {
+    zettelForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      saveZettelNow();
+    });
+  }
+
+  if (zNewBtn) {
+    zNewBtn.addEventListener('click', () => {
+      newZettel();
+    });
+  }
+
+  if (zSearch) {
+    zSearch.addEventListener('input', () => {
+      state.zettelSearch = zSearch.value;
+      if (state.zettelSearchTimer) {
+        window.clearTimeout(state.zettelSearchTimer);
+      }
+      state.zettelSearchTimer = window.setTimeout(() => {
+        state.zettelSearchTimer = null;
+        loadZettels();
+      }, ZETTEL_SEARCH_DEBOUNCE_MS);
+    });
+  }
+
+  if (zDeleteBtn) {
+    zDeleteBtn.addEventListener('click', async () => {
+      if (state.zettelId == null) return;
+      if (state.zettelSaving && state.zettelSavePromise) {
+        try {
+          await state.zettelSavePromise;
+        } catch (err) {
+          // continuar con el borrado aunque falle el guardado pendiente
+        }
+      }
+      if (state.zettelId == null) return;
+      const id = state.zettelId;
+      const title = zTitleInput.value.trim() || 'esta nota';
+      if (!window.confirm(`¿Eliminar la nota "${title}"?`)) return;
+      clearZettelDebounce();
+      state.zettelVersion += 1;
+      state.zettelEditorToken += 1;
+      zDeleteBtn.disabled = true;
+      try {
+        const result = await apiJson('/api/zettel/delete', {
+          method: 'POST',
+          body: { id },
+        });
+        if (!result.ok) {
+          const msg =
+            (result.data && result.data.error) || 'No se pudo eliminar la nota.';
+          setZettelStatus(`Error: ${msg}`, true);
+          return;
+        }
+        clearZettelEditor();
+        await loadZettels();
+      } catch (err) {
+        if (err && err.message !== 'no autorizado') {
+          setZettelStatus('Error: error de red al eliminar la nota.', true);
+        }
+      } finally {
+        zDeleteBtn.disabled = false;
+      }
+    });
+  }
+
+  if (sourceForm) {
+    sourceForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (researchState.locked || !state.currentSlug) return;
+      if (sourceError) {
+        sourceError.hidden = true;
+        sourceError.textContent = '';
+      }
+      const title = sourceTitleInput.value.trim();
+      if (!title) {
+        if (sourceError) {
+          sourceError.textContent = 'El título es obligatorio.';
+          sourceError.hidden = false;
+        }
+        sourceTitleInput.focus();
+        return;
+      }
+      const kindValue = sourceKindSelect.value;
+      const statusValue = sourceStatusSelect.value;
+      const fields = {
+        kind: Object.prototype.hasOwnProperty.call(RESEARCH_KINDS, kindValue) ? kindValue : 'web',
+        title,
+        authors: sourceAuthorsInput.value.trim(),
+        year: sourceYearInput.value.trim(),
+        url: sourceUrlInput.value.trim(),
+        status: Object.prototype.hasOwnProperty.call(RESEARCH_STATUSES, statusValue)
+          ? statusValue
+          : 'por_leer',
+        quote: sourceQuoteInput.value.trim(),
+        annotation: sourceAnnotationInput.value.trim(),
+      };
+      if (researchState.editingId !== null) {
+        const index = researchState.sources.findIndex(
+          (item) => item.id === researchState.editingId
+        );
+        if (index !== -1) {
+          const existing = researchState.sources[index];
+          const accessedOn =
+            typeof existing.accessed_on === 'string' ? existing.accessed_on : todayISO();
+          researchState.sources[index] = Object.assign({}, existing, fields, {
+            accessed_on: accessedOn,
+          });
+        } else {
+          const tempId = researchState.nextTempId;
+          researchState.nextTempId -= 1;
+          researchState.sources.push(
+            Object.assign({ id: tempId, accessed_on: todayISO() }, fields)
+          );
+        }
+      } else {
+        const tempId = researchState.nextTempId;
+        researchState.nextTempId -= 1;
+        researchState.sources.push(Object.assign({ id: tempId, accessed_on: todayISO() }, fields));
+      }
+      resetSourceForm();
+      renderSources();
+      markResearchEdited(true);
+    });
+  }
+
+  if (sourceCancelBtn) {
+    sourceCancelBtn.addEventListener('click', () => {
+      resetSourceForm();
+      if (sourceTitleInput) sourceTitleInput.focus();
+    });
+  }
+
+  if (tabBtnPost) {
+    tabBtnPost.addEventListener('click', () => selectTab('post'));
+  }
+  if (tabBtnResearch) {
+    tabBtnResearch.addEventListener('click', () => selectTab('research'));
+  }
+  if (tabBtnZettel) {
+    tabBtnZettel.addEventListener('click', () => selectTab('zettel'));
+  }
 
   coverUploadBtn.addEventListener('click', () => {
     coverFileInput.click();
@@ -1743,6 +3117,40 @@
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       if (editorView.hidden) return;
       event.preventDefault();
+      const target = event.target;
+      let context = state.activeTab;
+      if (
+        panelZettel &&
+        target &&
+        typeof panelZettel.contains === 'function' &&
+        panelZettel.contains(target)
+      ) {
+        context = 'zettel';
+      } else if (
+        panelResearch &&
+        target &&
+        typeof panelResearch.contains === 'function' &&
+        panelResearch.contains(target)
+      ) {
+        context = 'research';
+      } else if (
+        postForm &&
+        target &&
+        typeof postForm.contains === 'function' &&
+        postForm.contains(target)
+      ) {
+        context = 'post';
+      }
+      if (context === 'zettel') {
+        saveZettelNow();
+        return;
+      }
+      if (context === 'research') {
+        if (!researchState.locked && state.currentSlug) {
+          saveNotesNow();
+        }
+        return;
+      }
       if (!state.saving) {
         if (typeof postForm.requestSubmit === 'function') {
           postForm.requestSubmit();
@@ -1754,11 +3162,18 @@
   });
 
   window.addEventListener('beforeunload', (event) => {
-    if (state.dirty) {
+    if (state.dirty || state.researchDirty || state.zettelDirty) {
       event.preventDefault();
       event.returnValue = '';
     }
   });
+
+  selectTab('post');
+  loadResearch(null);
+  renderLinkedZettels();
+  renderZettelRelations(null);
+  updateZettelDeleteButton();
+  showZettelEditor(false);
 
   // --- arranque ------------------------------------------------------------
 

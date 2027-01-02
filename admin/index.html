@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>blog.chewi.dev · editor</title>
-  <link rel="stylesheet" href="/admin/editor.css?v=4">
-  <script src="/admin/editor.js?v=4" defer></script>
+  <link rel="stylesheet" href="/admin/editor.css?v=6">
+  <script src="/admin/editor.js?v=6" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,12 @@
       </aside>
 
       <div class="workspace">
+        <div class="editor-tabs" role="tablist" aria-label="Secciones del editor">
+          <button id="tab-btn-post" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-post">Artículo</button>
+          <button id="tab-btn-research" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">Investigación</button>
+          <button id="tab-btn-zettel" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-zettel" tabindex="-1">Zettelkasten</button>
+        </div>
+        <div id="panel-post" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-post">
         <form id="post-form" class="post-form" novalidate>
           <div class="meta-grid">
             <div class="field field-wide">
@@ -154,6 +160,162 @@
           </div>
           <div id="preview" class="preview-article"></div>
         </aside>
+        </div>
+
+        <div id="panel-research" class="tab-panel research-panel" role="tabpanel" aria-labelledby="tab-btn-research" hidden>
+          <p id="research-locked" class="research-locked" role="status">Guarda el post primero para agregar investigación</p>
+          <fieldset id="research-fields" class="research-grid" aria-label="Investigación del post">
+            <section class="research-notes" aria-labelledby="research-notes-heading">
+              <div class="research-section-head">
+                <h2 id="research-notes-heading">Notas de investigación</h2>
+                <p class="field-hint">Markdown para estructurar el tema: esquema, hallazgos, preguntas abiertas.</p>
+                <p class="field-hint">Enlaza notas del Zettelkasten con [[Título]].</p>
+              </div>
+              <div id="r-md-toolbar" class="md-toolbar" role="toolbar" aria-label="Formato Markdown de notas">
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h2" title="Título de nivel 2 (H2)" aria-label="Título de nivel 2 (H2)">H2</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h3" title="Título de nivel 3 (H3)" aria-label="Título de nivel 3 (H3)">H3</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="bold" title="Negrilla (**texto**) — Ctrl+B" aria-label="Negrilla">Negrilla</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="italic" title="Itálica (*texto*) — Ctrl+I" aria-label="Itálica">Itálica</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ul" title="Lista de viñetas" aria-label="Lista de viñetas">Lista viñetas</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ol" title="Lista numerada" aria-label="Lista numerada">Lista numerada</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="quote" title="Cita" aria-label="Cita">Cita</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="code" title="Código en línea" aria-label="Código en línea">Código en línea</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="link" title="Enlace" aria-label="Enlace">Enlace</button>
+                <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="hr" title="Separador horizontal" aria-label="Separador">Separador</button>
+              </div>
+              <textarea id="r-notes" class="research-notes-input" spellcheck="false" placeholder="Esquema, hallazgos, preguntas abiertas…"></textarea>
+              <div class="research-notes-actions">
+                <button id="r-save-btn" type="button" class="btn btn-primary btn-small">Guardar notas</button>
+                <span id="r-notes-status" class="form-msg" role="status" aria-live="polite"></span>
+              </div>
+              <div id="r-linked-zettels" class="linked-zettels" hidden>
+                <h3 class="zettel-subheading">Notas conectadas</h3>
+                <div class="zettel-chips"></div>
+              </div>
+            </section>
+
+            <section class="research-sources" aria-labelledby="research-sources-heading">
+              <div class="research-section-head">
+                <div class="sources-title-row">
+                  <h2 id="research-sources-heading">Fuentes</h2>
+                  <span id="sources-count" class="sources-count" aria-label="Número de fuentes">0</span>
+                </div>
+                <div id="sources-filters" class="source-filters" role="group" aria-label="Filtrar fuentes por estado"></div>
+              </div>
+              <form id="source-form" class="source-form" novalidate>
+                <div class="source-form-grid">
+                  <div class="field field-wide">
+                    <label for="s-title">Título*</label>
+                    <input id="s-title" type="text" required autocomplete="off">
+                  </div>
+                  <div class="field field-wide">
+                    <label for="s-url">URL</label>
+                    <input id="s-url" type="text" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="field">
+                    <label for="s-kind">Tipo</label>
+                    <select id="s-kind">
+                      <option value="web">Página web</option>
+                      <option value="paper">Paper</option>
+                      <option value="libro">Libro</option>
+                      <option value="video">Video</option>
+                      <option value="repo">Repositorio</option>
+                      <option value="otro">Otro</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="s-authors">Autores</label>
+                    <input id="s-authors" type="text" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="s-year">Año</label>
+                    <input id="s-year" type="text" inputmode="numeric" autocomplete="off">
+                  </div>
+                  <div class="field">
+                    <label for="s-status">Estado</label>
+                    <select id="s-status">
+                      <option value="por_leer">Por leer</option>
+                      <option value="leyendo">Leyendo</option>
+                      <option value="usado">Usado</option>
+                      <option value="descartado">Descartado</option>
+                    </select>
+                  </div>
+                  <div class="field field-wide">
+                    <label for="s-quote">Cita textual</label>
+                    <textarea id="s-quote" rows="3"></textarea>
+                  </div>
+                  <div class="field field-wide">
+                    <label for="s-annotation">Nota / para qué sirve</label>
+                    <input id="s-annotation" type="text" autocomplete="off">
+                  </div>
+                </div>
+                <p id="source-error" class="form-msg error" role="alert" hidden></p>
+                <div class="source-form-actions">
+                  <button id="source-submit" type="submit" class="btn btn-primary btn-small">Agregar fuente</button>
+                  <button id="source-cancel" type="button" class="btn btn-ghost" hidden>Cancelar</button>
+                </div>
+              </form>
+              <ul id="sources-list" class="sources-list" aria-label="Lista de fuentes"></ul>
+            </section>
+          </fieldset>
+        </div>
+
+        <div id="panel-zettel" class="tab-panel zettel-panel" role="tabpanel" aria-labelledby="tab-btn-zettel" hidden>
+          <section class="zettel-list-pane" aria-labelledby="zettel-list-heading">
+            <div class="zettel-list-head">
+              <h2 id="zettel-list-heading">Zettelkasten</h2>
+              <button id="z-new-btn" type="button" class="btn btn-secondary btn-small">Nueva nota</button>
+            </div>
+            <input id="z-search" class="zettel-search" type="search" placeholder="Buscar notas…" aria-label="Buscar notas" autocomplete="off" spellcheck="false">
+            <ul id="z-list" class="zettel-list" aria-label="Lista de notas"></ul>
+          </section>
+
+          <section class="zettel-editor-pane" aria-label="Editor de nota">
+            <p id="z-empty" class="zettel-empty">Selecciona una nota o crea una nueva.</p>
+            <form id="zettel-form" class="zettel-form" novalidate hidden>
+              <div class="field">
+                <label for="z-title">Título</label>
+                <input id="z-title" type="text" required maxlength="200" autocomplete="off">
+              </div>
+              <div class="field body-field">
+                <label for="z-body">Contenido (Markdown)</label>
+                <div id="z-md-toolbar" class="md-toolbar" role="toolbar" aria-label="Formato Markdown de la nota">
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h2" title="Título de nivel 2 (H2)" aria-label="Título de nivel 2 (H2)">H2</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="h3" title="Título de nivel 3 (H3)" aria-label="Título de nivel 3 (H3)">H3</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="bold" title="Negrilla (**texto**) — Ctrl+B" aria-label="Negrilla">Negrilla</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="italic" title="Itálica (*texto*) — Ctrl+I" aria-label="Itálica">Itálica</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ul" title="Lista de viñetas" aria-label="Lista de viñetas">Lista viñetas</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="ol" title="Lista numerada" aria-label="Lista numerada">Lista numerada</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="quote" title="Cita" aria-label="Cita">Cita</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="code" title="Código en línea" aria-label="Código en línea">Código en línea</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="link" title="Enlace" aria-label="Enlace">Enlace</button>
+                  <button type="button" class="btn btn-ghost md-toolbar-btn" data-md-action="hr" title="Separador horizontal" aria-label="Separador">Separador</button>
+                </div>
+                <textarea id="z-body" class="zettel-body-input" spellcheck="false"></textarea>
+                <p class="field-hint">Enlaza otras notas con [[Título]]. Si la nota no existe, se crea como borrador vacío.</p>
+              </div>
+              <div class="zettel-actions">
+                <button id="z-save-btn" type="button" class="btn btn-primary btn-small">Guardar</button>
+                <span id="z-status" class="form-msg" role="status" aria-live="polite"></span>
+              </div>
+              <section id="z-links" class="zettel-rel-block" hidden aria-labelledby="z-links-heading">
+                <h3 id="z-links-heading" class="zettel-subheading">Enlaces salientes</h3>
+                <div class="zettel-chips"></div>
+              </section>
+              <section id="z-backlinks" class="zettel-rel-block" hidden aria-labelledby="z-backlinks-heading">
+                <h3 id="z-backlinks-heading" class="zettel-subheading">Notas que la enlazan</h3>
+                <div class="zettel-chips"></div>
+              </section>
+              <section id="z-posts" class="zettel-rel-block" hidden aria-labelledby="z-posts-heading">
+                <h3 id="z-posts-heading" class="zettel-subheading">Usada en posts</h3>
+                <div class="zettel-chips"></div>
+              </section>
+              <div class="zettel-danger">
+                <button id="z-delete-btn" type="button" class="btn btn-danger btn-small" hidden>Eliminar nota</button>
+              </div>
+            </form>
+          </section>
+        </div>
       </div>
     </section>
   </main>

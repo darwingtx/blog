@@ -209,6 +209,68 @@ container.
   `/usr/share/nginx/admin/`). `entrypoint.sh` prepares `/data`, starts the API in the background and execs
   nginx in the foreground.
 
+## Research workspace (SPEC-14)
+
+Every post in `/admin` has a private research workspace in the **Investigación** tab (next to **Artículo**).
+Nothing in it is ever copied into the public build: `_sync_posts()` still writes only each active post's
+`raw` Markdown to `src/content/blog/`, and research is stored only in Neon Postgres.
+
+- **Notas de investigación**: a large Markdown notes field (`#r-notes`) with the same formatting toolbar as
+  the article body (H2/H3, bold, italic, bullet/numbered lists, quote, inline code, link, separator;
+  Ctrl/Cmd+B and Ctrl/Cmd+I work there too). Notes autosave with a ~1.2 s debounce, and can also be saved
+  immediately with **Guardar notas** or Ctrl/Cmd+S while focus is inside the research panel. The status
+  line shows `Guardando…`, `Guardado · HH:MM:SS` or `Error: <mensaje>`.
+- **Fuentes**: a structured bibliography per article with **Título** (required), **URL**, **Tipo** (`web`,
+  `paper`, `libro`, `video`, `repo`, `otro`), **Autores**, **Año**, **Estado** (`por_leer`, `leyendo`,
+  `usado`, `descartado`), **Cita textual** and **Nota / para qué sirve**. Sources can be added, edited,
+  deleted and filtered by status; each card can copy `[Título](url)` or insert it into the article body as
+  a paragraph at the cursor (without saving the post). New sources record `accessed_on` with today's local
+  date, and edits preserve it. Every source change is saved immediately with the whole document.
+- **Lifecycle**: research is keyed by post slug and survives deleting the post. A brand-new unsaved post
+  shows "Guarda el post primero para agregar investigación" until its first save assigns a slug. When a
+  post slug is renamed, the editor calls `POST /api/research/move` so the notes, sources and revision
+  history follow the new slug. The post list shows `con notas` and `N fuentes` chips when present.
+- **API and storage**: authenticated routes `GET /api/research?slug=`, `PUT /api/research` (body up to
+  512 KB) and `POST /api/research/move`; tables `research_docs`, `research_sources` (soft-deleted with
+  `deleted_at`) and `research_revisions` (snapshots at most once per 300 s per slug, pruned to 50) are
+  created idempotently by `_apply_schema()`. Notes and source text are never logged.
+
+## Zettelkasten notes (SPEC-15)
+
+The private editor also keeps a global Zettelkasten in the **Zettelkasten** tab (next to **Artículo** and
+**Investigación**). It is reusable across posts, works even without a post loaded, and lives only in Neon
+Postgres inside `/admin`: nothing about zettels is copied into the public build or exposed by any
+unauthenticated route.
+
+- **Atomic notes**: each note has a title and a Markdown body (`#z-title`, `#z-body`) with the same
+  formatting toolbar as the article/research editors (H2/H3, bold, italic, lists, quote, inline code, link,
+  separator; Ctrl/Cmd+B and Ctrl/Cmd+I work there). Notes autosave with a ~1.2 s debounce, can be saved
+  immediately with **Guardar** or Ctrl/Cmd+S, and show `Guardando…`, `Guardado · HH:MM:SS` or
+  `Error: <mensaje>`. The left column lists active notes ordered by `updated_at`, with a debounced search
+  (`GET /api/zettels?q=`) across titles and bodies.
+- **Wiki-links**: write `[[Título]]` inside any zettel body or inside a post's research notes. Links resolve
+  case-insensitively against active zettel titles; if the title does not exist yet, an empty stub note is
+  created automatically (`action = 'stub'`). Saving a zettel rebuilds its outgoing links;
+  **Enlaces salientes** and **Notas que la enlazan** show clickable chips for links and backlinks.
+- **Posts using each note**: saving research notes rebuilds that post's `zettel_posts` attachments from its
+  `[[Título]]` links. A note's **Usada en posts** block lists those active posts (title with the slug in
+  `title`), and the Investigación tab shows **Notas conectadas** chips that open the note in the
+  Zettelkasten tab.
+- **Rename propagation**: renaming an active note rewrites `[[Old title]]` occurrences (case-insensitive,
+  preserving the rest of the text) in every other active zettel body and in every `research_docs.notes`,
+  then resyncs links and post attachments. Title uniqueness among active notes is enforced case-insensitively
+  and trimmed in code.
+- **Delete semantics**: **Eliminar nota** soft-deletes the zettel (`deleted_at`), removes its link rows as
+  source and target and its post attachments. Text elsewhere keeps the `[[Title]]` link as plain unresolved
+  text; saving such a body again creates a fresh stub (accepted Zettelkasten behaviour). Deleted notes
+  return 404.
+- **API and storage**: authenticated routes `GET /api/zettels?q=`, `GET /api/zettel?id=`,
+  `PUT /api/zettel` (`{id, title, body}`, JSON body up to 512 KB), `POST /api/zettel/delete` and the SPEC-14
+  research routes (whose `read_research` response now includes `linked_zettels`; `POST /api/research/move`
+  also moves `zettel_posts`). Tables `zettels`, `zettel_links`, `zettel_posts` and `zettel_revisions`
+  (first snapshot plus throttled updates every ≥300 s, pruned to 50) are created idempotently by
+  `_apply_schema()`. Note bodies and titles are never logged.
+
 ## Deploying
 
 Code changes follow the repository flow: commit and `git push` to GitHub, then the server rebuilds the
